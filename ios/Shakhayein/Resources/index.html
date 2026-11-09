@@ -177,7 +177,7 @@ function childCountForm(parentId){
  openModal('Add children for '+parent.name,
  '<div class="eyebrow">Grow this family branch</div><p class="muted">Enter how many children this parent or couple has. Existing children are kept; only missing child nodes will be created.</p>'+
  '<form id="childrenForm"><label>Total number of children<input type="number" name="total" min="0" max="30" step="1" value="'+Math.max(existing,1)+'" required></label>'+
- '<label style="margin-top:12px">Their other parent<select name="other">'+options+'</select></label>'+
+ '<label style="margin-top:12px">Their other parent<select name="other">'+options+'</select></label>'+'<label style="margin-top:12px;display:flex;flex-direction:row;align-items:center;gap:10px"><input type="checkbox" name="linkExisting" checked style="width:20px;min-height:20px;flex-shrink:0">Also connect previously entered children who have only one known parent to the selected spouse</label>'+
  '<p class="footerInfo">Currently recorded for '+esc(parent.name)+': <strong>'+existing+'</strong>. New child cards will be named Child 1, Child 2, etc. Tap any card to replace the name and enter their birthday.</p>'+
  '<div class="actions"><button type="submit" class="btn primary">Create child nodes</button><button type="button" class="btn" id="cancelChildren">Cancel</button></div></form>');
  $('cancelChildren').onclick=closeModal;
@@ -185,10 +185,11 @@ function childCountForm(parentId){
  e.preventDefault();var f=new FormData(this),total=Number(f.get('total')),other=byId(String(f.get('other')||''));
  if(!Number.isInteger(total)||total<0||total>30){alert('Enter a number from 0 to 30.');return}
  if(other&&(other.id===parent.id||isAncestor(other.id,parent.id)||isAncestor(parent.id,other.id))){alert('Invalid other parent.');return}
- var group=people.filter(function(p){return p.parents.includes(parentId) && (!other || p.parents.includes(other.id))});
- if(total<group.length){alert('There are already '+group.length+' children recorded for this selection. Existing family members will never be deleted by this action.');return}
+ var group=people.filter(function(p){return p.parents.includes(parentId)});
+ if(total<group.length){alert('There are already '+group.length+' children recorded for '+parent.name+'. Existing family members will never be deleted by this action.');return}
  var missing=total-group.length;
- if(missing===0){alert('All '+total+' child nodes are already present.');closeModal();return}
+ if(other&&f.get('linkExisting')==='on')group.forEach(function(child){if(child.parents.length===1&&canParent(other,child))child.parents.push(other.id)});
+ if(missing===0){save();closeModal();return}
  for(var i=0;i<missing;i++){
   var child=norm({id:uid(),name:'Child '+(group.length+i+1),parents:other?[parent.id,other.id]:[parent.id]});
   people.push(child);
