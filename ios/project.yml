@@ -1,0 +1,41 @@
+name: Shakhayein
+options:
+  deploymentTarget:
+    iOS: '16.0'
+  generateEmptyDirectories: true
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    IPHONEOS_DEPLOYMENT_TARGET: '16.0'
+    TARGETED_DEVICE_FAMILY: '1'
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGN_IDENTITY: ''
+targets:
+  Shakhayein:
+    type: application
+    platform: iOS
+    sources:
+      - path: Shakhayein/ShakhayeinApp.swift
+      - path: Shakhayein/Resources/index.html
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shakhayein.familytree
+        INFOPLIST_KEY_CFBundleDisplayName: Shakhayein
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
+        SUPPORTS_MACCATALYST: NO
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+    info:
+      path: Shakhayein/Info.plist
+      properties:
+        CFBundleDisplayName: Shakhayein
+        CFBundleName: Shakhayein
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIViewControllerBasedStatusBarAppearance: false
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false

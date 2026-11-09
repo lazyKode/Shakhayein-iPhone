@@ -1,0 +1,51 @@
+name: Build Shakhayein iPhone IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/build-iphone.yml'
+jobs:
+  build-iphone:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate --spec project.yml
+      - name: Build unsigned app for real iPhone
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Shakhayein.xcodeproj -scheme Shakhayein -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build 2>&1 | tee "$RUNNER_TEMP/shakhayein-build.log"
+      - name: Create unsigned IPA
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/Shakhayein.app"
+          test -d "$APP"
+          test -f "$APP/index.html"
+          mkdir -p dist/Payload
+          ditto "$APP" dist/Payload/Shakhayein.app
+          cd dist
+          zip -qry Shakhayein-unsigned.ipa Payload
+          rm -rf Payload
+          shasum -a 256 Shakhayein-unsigned.ipa > IPA-SHA256.txt
+          printf 'Shakhayein iPhone build\nUnsigned IPA: sign/install with Sideloadly on Windows\n' > BUILD-INFO.txt
+      - name: Upload iPhone IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shakhayein-iPhone-for-Windows
+          path: dist/
+          retention-days: 14
+      - name: Upload diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shakhayein-build-diagnostics
+          path: ${{ runner.temp }}/shakhayein-build.log
+          if-no-files-found: ignore
+          retention-days: 7
