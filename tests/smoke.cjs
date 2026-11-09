@@ -59,6 +59,25 @@ click('#closeModal');
 click('[data-view="tree"]');
 assert(d.querySelector('#tree').classList.contains('active'),'Family tree tab must work');
 assert.equal(d.querySelectorAll('.treeNode').length,4,'Four people must render');
+const findNode = name => [...d.querySelectorAll('.treeNode')].find(n=>n.textContent.includes(name));
+const y = name => {
+  const n=findNode(name);
+  assert(n,'Missing tree node: '+name);
+  return parseFloat(n.style.top);
+};
+assert.equal(y('Father Example'),y('Mother Example'),'Parents must occupy the SAME generation');
+assert(y('Father Example')<y('Test Person'),'Parents must appear ABOVE the child');
+assert.equal(y('Brother Example'),y('Test Person'),'Siblings must remain on SAME generation');
+click('[data-view="home"]');
+click('[data-relation="mother"]');
+submitName('Mother Replacement');
+assert.equal(data().find(p=>p.name==='Test Person').parents.length,2,'Replacing mother must not add a third parent');
+assert(data().find(p=>p.name==='Test Person').parents.includes(data().find(p=>p.name==='Mother Replacement').id),'New mother must be linked');
+click('#closeModal');
+click('[data-view="tree"]');
+assert.equal(y('Mother Replacement'),y('Father Example'),'Replacement mother remains with father');
+assert(y('Mother Replacement')<y('Test Person'),'Replacement mother stays above child');
+
 click('.treeNode');
 assert(d.querySelector('#modalWrap').classList.contains('open'),'Person card must be tappable');
 click('#closeModal');
