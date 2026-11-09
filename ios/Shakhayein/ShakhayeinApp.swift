@@ -39,7 +39,19 @@ struct FamilyWebView: UIViewRepresentable {
             oldSet.call(this,key,value);
             if (key==='kinship-family-v1'||key==='kinship-settings-v1') sync();
           };
-          window.download = function(name,content,type) { send('share',{name:name,content:content}); };
+          document.addEventListener('click', function(event) {
+            const a = event.target.closest && event.target.closest('a[download]');
+            if (!a || !a.href || !a.href.startsWith('blob:')) return;
+            event.preventDefault();
+            fetch(a.href).then(function(resp) { return resp.blob(); }).then(function(blob) {
+              const reader = new FileReader();
+              reader.onload = function() {
+                const result = String(reader.result || '');
+                send('share', {name:a.download || 'Shakhayein-Export', base64:result.split(',')[1] || ''});
+              };
+              reader.readAsDataURL(blob);
+            }).catch(function(error) { alert('Unable to export this file: '+error); });
+          }, true);
           const permission = document.getElementById('enableNotifications');
           if (permission) permission.onclick = function() { send('permission'); };
           sync();
@@ -49,7 +61,7 @@ struct FamilyWebView: UIViewRepresentable {
         let w = WKWebView(frame: .zero, configuration: configuration)
         w.navigationDelegate = context.coordinator
         w.isOpaque = false
-        w.backgroundColor = UIColor(red: 9/255, green: 16/255, blue: 30/255, alpha: 1)
+        w.backgroundColor = UIColor(red: 7/255, green: 28/255, blue: 28/255, alpha: 1)
         w.scrollView.contentInsetAdjustmentBehavior = .never
         context.coordinator.webView = w
         if let url = Bundle.main.url(forResource: "index", withExtension: "html") {
@@ -78,11 +90,13 @@ struct FamilyWebView: UIViewRepresentable {
                     }
                 }
             case "share":
-                guard let name = payload["name"] as? String, let content = payload["content"] as? String else { return }
+                guard let name = payload["name"] as? String,
+                      let encoded = payload["base64"] as? String,
+                      let data = Data(base64Encoded: encoded) else { return }
                 let safe = URL(fileURLWithPath:name).lastPathComponent
                 let output = FileManager.default.temporaryDirectory.appendingPathComponent(safe)
                 do {
-                    try content.write(to:output,atomically:true,encoding:.utf8)
+                    try data.write(to: output, options: .atomic)
                     DispatchQueue.main.async {
                         guard let vc = self.webView?.window?.rootViewController else { return }
                         let share = UIActivityViewController(activityItems:[output],applicationActivities:nil)

@@ -20,9 +20,12 @@ targets:
       - path: Shakhayein/ShakhayeinApp.swift
       - path: Shakhayein/Resources/index.html
         buildPhase: resources
+      - path: Shakhayein/Assets.xcassets
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.shakhayein.familytree
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: Shakhayein
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         GENERATE_INFOPLIST_FILE: YES
