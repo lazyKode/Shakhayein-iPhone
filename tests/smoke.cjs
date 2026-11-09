@@ -78,6 +78,36 @@ click('[data-view="tree"]');
 assert.equal(y('Mother Replacement'),y('Father Example'),'Replacement mother remains with father');
 assert(y('Mother Replacement')<y('Test Person'),'Replacement mother stays above child');
 
+// New bulk-children and spouse-placement regressions
+const findNodeByName = name => [...d.querySelectorAll('.treeNode')].find(n => n.querySelector('.name')?.textContent.includes(name));
+findNodeByName('Father Example').click();
+click('[data-relative="spouse"]');
+submitName('New Partner');
+click('#closeModal');
+click('[data-view="tree"]');
+const partnerNode=findNodeByName('New Partner'), fatherNode=findNodeByName('Father Example');
+assert(partnerNode && fatherNode,'Spouse and partner should render in the tree');
+assert.equal(parseFloat(partnerNode.style.top),parseFloat(fatherNode.style.top),'Spouse is the same generation as the partner');
+assert.equal(Math.abs(parseFloat(partnerNode.style.left)-parseFloat(fatherNode.style.left)),184,'Spouse cards must appear adjacent');
+fatherNode.click();
+click('[data-children]');
+const childrenForm=d.querySelector('#childrenForm');
+assert(childrenForm,'Child count dialog must open');
+childrenForm.querySelector('input[name="total"]').value='6';
+childrenForm.querySelector('select[name="other"]').value=data().find(p=>p.name==='New Partner').id;
+childrenForm.dispatchEvent(new dom.window.Event('submit',{cancelable:true,bubbles:true}));
+const updated=data();
+const fatherId=updated.find(p=>p.name==='Father Example').id;
+const partnerId=updated.find(p=>p.name==='New Partner').id;
+const kids=updated.filter(p=>p.parents.includes(fatherId));
+assert.equal(kids.length,6,'Six child nodes should exist, including children already recorded');
+assert.equal(kids.filter(p=>p.name.startsWith('Child ')).length,4,'Only four missing placeholders created');
+assert(kids.filter(p=>p.name.startsWith('Child ')).every(p=>p.parents.includes(partnerId)),'New child placeholders are linked to both parents');
+const rows=[...d.querySelectorAll('.treeNode')].filter(n=>n.querySelector('.name')?.textContent.startsWith('Child '));
+assert.equal(rows.length,4);
+rows.forEach(n=>assert(parseFloat(n.style.top)>parseFloat(findNodeByName('Father Example').style.top),'Children must be one generation below parents'));
+console.log('✓ Spouses adjacent, six-child generation, duplicate-safe placeholder creation');
+
 click('.treeNode');
 assert(d.querySelector('#modalWrap').classList.contains('open'),'Person card must be tappable');
 click('#closeModal');
