@@ -32,7 +32,7 @@ var KEY='kinship-family-v1', SETKEY='kinship-settings-v1', HISTORY='shakhayein-h
 var $=function(id){return document.getElementById(id)}, esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
 var people=[],history=[],selfId=localStorage.getItem(SELF)||'',selectedId='',scale=1;
 function uid(){return 'p'+Math.random().toString(36).slice(2,10)+Date.now().toString(36)}
-function norm(p){return {id:String(p.id||uid()),name:String(p.name||''),birth:String(p.birth||''),nickname:String(p.nickname||''),parents:Array.isArray(p.parents)?p.parents.slice(0,2):[],spouses:Array.isArray(p.spouses)?p.spouses:[],notes:String(p.notes||''),gender:p.gender||'',village:p.village||'',district:p.district||'',state:p.state||'',gotra:p.gotra||'',birthplace:p.birthplace||'',occupation:p.occupation||'',education:p.education||'',marriage:p.marriage||'',death:p.death||'',source:p.source||''}}
+function norm(p){return {id:String(p.id||uid()),name:String(p.name||''),birth:String(p.birth||''),nickname:String(p.nickname||''),parents:Array.isArray(p.parents)?p.parents.slice(0,2):[],spouses:Array.isArray(p.spouses)?p.spouses:[],notes:String(p.notes||''),gender:p.gender||'',village:p.village||'',district:p.district||'',state:p.state||'',gotra:p.gotra||'',birthplace:p.birthplace||'',occupation:p.occupation||'',education:p.education||'',marriage:p.marriage||'',death:p.death||'',source:p.source||'',siblingOf:p.siblingOf||''}}
 try{var old=JSON.parse(localStorage.getItem(KEY)||'[]');people=Array.isArray(old)?old.map(norm):[]}catch(e){}
 try{var h=JSON.parse(localStorage.getItem(HISTORY)||'[]');history=Array.isArray(h)?h:[]}catch(e){}
 if(!selfId&&people.length===1){selfId=people[0].id;localStorage.setItem(SELF,selfId)}
@@ -40,15 +40,98 @@ function byId(id){return people.find(function(p){return p.id===id})}
 function save(){localStorage.setItem(KEY,JSON.stringify(people));render()}
 function saveHistory(){localStorage.setItem(HISTORY,JSON.stringify(history));render()}
 function linkPartners(a,b){if(!a||!b||a.id===b.id)return;if(!a.spouses.includes(b.id))a.spouses.push(b.id);if(!b.spouses.includes(a.id))b.spouses.push(a.id)}
-function connect(p,relation,target){if(!target||!p||p.id===target.id)return;
- if(relation==='father'||relation==='mother'){if(!target.parents.includes(p.id))target.parents.push(p.id);target.parents=target.parents.slice(-2);people.filter(function(q){return q.id!==target.id&&q.parents.some(function(id){return target.parents.includes(id)})}).forEach(function(q){if(!q.parents.includes(p.id)&&q.parents.length<2)q.parents.push(p.id)})}
- if(relation==='brother'||relation==='sister'){p.parents=target.parents.slice()}
- if(relation==='son'||relation==='daughter'||relation==='child'){p.parents=[target.id];if(target.spouses.length===1)p.parents.push(target.spouses[0])}
- if(relation==='spouse')linkPartners(p,target)
+function isAncestor(ancestorId,personId,visited){
+ if(ancestorId===personId)return true;
+ visited=visited||new Set();
+ if(visited.has(personId))return false;visited.add(personId);
+ var member=byId(personId);
+ return !!(member&&member.parents.some(function(id){return isAncestor(ancestorId,id,visited)}));
 }
+function canParent(parent,child){
+ return !!(parent&&child&&parent.id!==child.id&&!isAncestor(child.id,parent.id));
+}
+function connect(p,relation,target){
+ if(!target||!p||p.id===target.id)return false;
+ if(relation==='father'||relation==='mother'){
+   if(!canParent(p,target)){alert('This relationship would create a family-tree loop.');return false}
+   if(relation==='father')p.gender=p.gender||'male';
+   if(relation==='mother')p.gender=p.gender||'female';
+   var existing=target.parents.map(byId).filter(Boolean);
+   var sameRole=existing.find(function(x){return x.gender===p.gender});
+   if(sameRole&&sameRole.id!==p.id)target.parents=target.parents.filter(function(id){return id!==sameRole.id});
+   if(!target.parents.includes(p.id)){
+      if(target.parents.length>=2){alert('This person already has two parents. Edit their profile to correct the parent slots.');return false}
+      target.parents.push(p.id);
+   }
+   var siblings=people.filter(function(q){return q.id!==target.id && (q.siblingOf===target.id || target.siblingOf===q.id || (q.parents.length&&q.parents.some(function(id){return target.parents.includes(id)})))});
+   siblings.forEach(function(s){
+     if(!s.parents.includes(p.id)&&s.parents.length<2&&canParent(p,s))s.parents.push(p.id);
+   });
+   return true;
+ }
+ if(relation==='brother'||relation==='sister'){
+   p.gender=relation==='brother'?'male':'female';
+   p.parents=target.parents.slice();
+   p.siblingOf=target.id;
+   return true;
+ }
+ if(relation==='son'||relation==='daughter'||relation==='child'){
+   if(!canParent(target,p)){alert('This relationship would create a family-tree loop.');return false}
+   p.parents=[target.id];
+   if(target.spouses.length===1&&canParent(byId(target.spouses[0]),p))p.parents.push(target.spouses[0]);
+   return true;
+ }
+ if(relation==='spouse'){
+   if(isAncestor(target.id,p.id)||isAncestor(p.id,target.id)){alert('A parent or child cannot also be added as a spouse.');return false}
+   linkPartners(p,target);return true;
+ }
+ return true;
+}
+function setParentSlot(child,slot,parentId){
+ var other=child.parents.map(byId).filter(Boolean).find(function(p){return slot==='father'?p.gender!=='male':p.gender!=='female'});
+ if(parentId){
+   var p=byId(parentId);
+   if(!canParent(p,child)){alert('Invalid ancestor relationship.');return false}
+   if(other&&other.id===parentId){alert('A person cannot be both mother and father.');return false}
+ }
+ var old=child.parents.map(byId).filter(Boolean).filter(function(p){return slot==='father'?p.gender!=='male':p.gender!=='female'});
+ child.parents=old.map(function(p){return p.id});
+ if(parentId)child.parents.push(parentId);
+ return true;
+}
+
 function birthdayInfo(p){if(!/^\d{4}-\d{2}-\d{2}$/.test(p.birth))return null;var q=p.birth.split('-').map(Number),now=new Date(),yr=now.getFullYear(),day=new Date(yr,q[1]-1,q[2],12);if(day.getMonth()!==q[1]-1)return null;if(day<new Date(now.getFullYear(),now.getMonth(),now.getDate())){yr++;day=new Date(yr,q[1]-1,q[2],12)}return {date:day,days:Math.round((day-new Date(now.getFullYear(),now.getMonth(),now.getDate(),12))/86400000),age:yr-q[0]}}
 function birthdays(){return people.map(function(p){return {p:p,b:birthdayInfo(p)}}).filter(function(x){return x.b}).sort(function(a,b){return a.b.date-b.b.date})}
-function generations(){var gen={};people.forEach(function(p){gen[p.id]=0});for(var i=0;i<people.length+1;i++){var changed=false;people.forEach(function(p){var parents=p.parents.map(function(id){return gen[id]}).filter(function(x){return x!=null});if(parents.length){var v=Math.max.apply(null,parents)+1;if(v>gen[p.id]&&v<people.length){gen[p.id]=v;changed=true}}});if(!changed)break}var min=Math.min.apply(null,Object.values(gen).concat([0]));Object.keys(gen).forEach(function(id){gen[id]-=min});return gen}
+function generations(){
+ // Parent generations are above children. Spouses and explicit siblings share rows.
+ // Union equal-rank relatives, then solve generation distance by directed parent edges.
+ var parent={},rank={};
+ people.forEach(function(p){parent[p.id]=p.id;rank[p.id]=0});
+ function find(id){if(parent[id]!==id)parent[id]=find(parent[id]);return parent[id]}
+ function unite(a,b){
+   if(!parent[a]||!parent[b])return;
+   a=find(a);b=find(b);if(a===b)return;
+   if(rank[a]<rank[b]){var t=a;a=b;b=t}
+   parent[b]=a;if(rank[a]===rank[b])rank[a]++;
+ }
+ people.forEach(function(p){
+   p.spouses.forEach(function(id){if(!isAncestor(p.id,id)&&!isAncestor(id,p.id))unite(p.id,id)});
+   if(p.siblingOf)unite(p.id,p.siblingOf);
+ });
+ var roots=[],edges={},depth={};
+ people.forEach(function(p){var r=find(p.id);if(!roots.includes(r))roots.push(r);depth[r]=0;edges[r]=edges[r]||[]});
+ people.forEach(function(child){var c=find(child.id);child.parents.forEach(function(pid){
+   if(!parent[pid])return;var a=find(pid);if(a!==c&&!edges[a].includes(c))edges[a].push(c);
+ })});
+ for(var i=0;i<roots.length+1;i++){
+   var changed=false;roots.forEach(function(r){edges[r].forEach(function(next){
+     if(depth[next]<depth[r]+1&&depth[r]+1<=roots.length){depth[next]=depth[r]+1;changed=true}
+   })});if(!changed)break;
+ }
+ var gen={};people.forEach(function(p){gen[p.id]=depth[find(p.id)]||0});
+ return gen;
+}
+
 function card(p){var d=birthdayInfo(p),parents=p.parents.map(byId).filter(Boolean).map(function(x){return x.name}).join(' & ');return '<button class="person" data-open="'+esc(p.id)+'"><span class="avatar">'+esc(p.name.trim().slice(0,1).toUpperCase()||'•')+'</span><span class="grow"><strong>'+esc(p.name)+'</strong><small>'+esc([p.village,parents?'Parents: '+parents:''].filter(Boolean).join(' · ')||'Tap to view family history')+'</small></span><span class="muted">'+(d?'🎂 '+d.date.toLocaleDateString(undefined,{month:'short',day:'numeric'}):'›')+'</span></button>'}
 function render(){var g=generations(),bs=birthdays(),number=Math.max.apply(null,Object.values(g).concat([-1]))+1;
  $('personCount').textContent=people.length;$('generationCount').textContent=people.length?number:0;$('nextBirthday').textContent=bs.length?bs[0].b.days+'d':'—';
@@ -62,7 +145,7 @@ function render(){var g=generations(),bs=birthdays(),number=Math.max.apply(null,
 function renderTree(){var w=$('treeWorld');if(!people.length){w.style.width='100%';w.innerHTML='<div class="empty">Your family tree begins with one name.<p>Tap + New branch to add yourself or your first ancestor.</p></div>';return}
  var gen=generations(),groups={},seen=[],levels=Math.max.apply(null,Object.values(gen)),nodes={};
  people.forEach(function(p){(groups[gen[p.id]]||(groups[gen[p.id]]=[])).push(p)});
- var sortValue={};for(var lev=0;lev<=levels;lev++){var row=groups[lev]||[];row.sort(function(a,b){function score(p){var ref=p.parents.map(function(id){return sortValue[id]}).filter(function(n){return n!=null});return ref.length?ref.reduce(function(s,x){return s+x},0)/ref.length:999}return score(a)-score(b)||a.name.localeCompare(b.name)});row.forEach(function(p,i){sortValue[p.id]=i});}
+ var sortValue={};for(var lev=0;lev<=levels;lev++){var row=groups[lev]||[];row.sort(function(a,b){function score(p){var ref=p.parents.map(function(id){return sortValue[id]}).filter(function(n){return n!=null});return ref.length?ref.reduce(function(s,x){return s+x},0)/ref.length:999}return score(a)-score(b)||((a.spouses.includes(b.id)||b.spouses.includes(a.id))?0:a.name.localeCompare(b.name))});row.forEach(function(p,i){sortValue[p.id]=i});}
  var maxCols=Math.max.apply(null,Object.keys(groups).map(function(x){return groups[x].length}).concat([1]));var cellW=184,marginX=90,marginY=53,stepY=175;var width=Math.max(390,maxCols*cellW+marginX*2),height=(levels+1)*stepY+marginY+125;
  for(var l=0;l<=levels;l++){var row2=groups[l]||[];var space=(width-marginX*2)/Math.max(1,row2.length),offset=marginX+(width-marginX*2-row2.length*cellW)/2;row2.forEach(function(p,i){nodes[p.id]={x:offset+i*cellW,y:marginY+l*stepY,p:p}})}
  var svg='<svg class="treeLines" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'">';
@@ -72,19 +155,23 @@ function renderTree(){var w=$('treeWorld');if(!people.length){w.style.width='100
  var labels='';for(var j=0;j<=levels;j++)labels+='<div class="generationLabel" style="top:'+(marginY+j*stepY-25)+'px">Generation '+(j+1)+'</div>';
  w.style.width=width+'px';w.style.height=height+'px';w.innerHTML=svg+labels+cards;
 }
-function centerTree(){var outer=$('treeViewport'),world=$('treeWorld');scale=Math.min(1,Math.max(.44,(outer.clientWidth-28)/parseInt(world.style.width||outer.clientWidth)));world.style.transform='scale('+scale+')';outer.scrollLeft=0;outer.scrollTop=0}
+function centerTree(){var outer=$('treeViewport'),world=$('treeWorld');scale=Math.min(1,Math.max(.44,(outer.clientWidth-28)/parseInt(world.style.width||outer.clientWidth)));world.style.transform='scale('+scale+')';var me=world.querySelector('.treeNode.self');outer.scrollLeft=me?Math.max(0,me.offsetLeft*scale-outer.clientWidth/2+80*scale):0;outer.scrollTop=0}
 function nav(id){document.querySelectorAll('.view').forEach(function(e){e.classList.toggle('active',e.id===id)});document.querySelectorAll('.tab').forEach(function(e){e.classList.toggle('active',e.dataset.view===id)});if(id==='tree'){renderTree();setTimeout(centerTree,0)}window.scrollTo(0,0)}
 function openModal(title,body){$('modalTitle').textContent=title;$('modalBody').innerHTML=body;$('modalWrap').classList.add('open')}
 function closeModal(){$('modalWrap').classList.remove('open')}
 function opt(p,selected){return '<option value="'+esc(p.id)+'"'+(selected===p.id?' selected':'')+'>'+esc(p.name)+'</option>'}
-function addForm(relation,targetId,editId){var p=editId?byId(editId):null;var suffix=relation?' · '+relation:'',target=byId(targetId);var title=p?'Edit '+p.name:'New family member'+suffix;var person=p||norm({});
+function addForm(relation,targetId,editId){var p=editId?byId(editId):null;var suffix=relation?' · '+relation:'',target=byId(targetId);var title=p?'Edit '+p.name:'New family member'+suffix;var person=p||norm({});if(!p&&relation){person.gender={father:'male',mother:'female',brother:'male',sister:'female',son:'male',daughter:'female'}[relation]||'';}
  var field=function(label,key,type){return '<label>'+label+'<input '+(type?'type="'+type+'"':'')+' name="'+key+'" value="'+esc(person[key]||'')+'"></label>'};
- var body='<form id="memberForm"><div class="formGrid">'+field('Full name *','name')+'<label>Gender<select name="gender"><option value="">Not specified</option>'+['female','male','other'].map(function(x){return '<option value="'+x+'"'+(person.gender===x?' selected':'')+'>'+x[0].toUpperCase()+x.slice(1)+'</option>'}).join('')+'</select></label>'+field('Date of birth','birth','date')+field('Date of death (if applicable)','death','date')+field('Nickname','nickname')+field('Ancestral village / town','village')+field('District','district')+field('State / region','state')+field('Gotra (optional)','gotra')+field('Birthplace','birthplace')+field('Occupation','occupation')+field('Education','education')+field('Wedding date','marriage','date')+field('Source / record reference','source')+'<label class="full">Life story / family memories<textarea name="notes">'+esc(person.notes||'')+'</textarea></label></div>';
- if(!p)body+='<div class="divider"></div><label>Connect to existing person<select id="relationTarget"><option value="">No connection / root ancestor</option>'+people.map(function(q){return opt(q,targetId)}).join('')+'</select></label><label style="margin-top:10px">Relationship to this person<select id="relationChoice">'+[['none','No connection'],['father','Father'],['mother','Mother'],['brother','Brother'],['sister','Sister'],['spouse','Spouse / partner'],['son','Son'],['daughter','Daughter'],['child','Child']].map(function(x){return '<option value="'+x[0]+'"'+(relation===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select></label>';
- else body+='<div class="divider"></div><label>Parents (select up to two)<select id="parent1"><option value="">Unknown / none</option>'+people.filter(function(q){return q.id!==p.id}).map(function(q){return opt(q,p.parents[0])}).join('')+'</select></label><label style="margin-top:10px">Second parent<select id="parent2"><option value="">Unknown / none</option>'+people.filter(function(q){return q.id!==p.id}).map(function(q){return opt(q,p.parents[1])}).join('')+'</select></label>';
+ var body='<form id="memberForm">'+(!p&&relation&&target?'<div class="notice" style="margin-bottom:14px">Adding <strong>'+esc(relation)+'</strong> for <strong>'+esc(target.name)+'</strong>. Their branch will be connected automatically.</div>':'')+'<div class="formGrid">'+field('Full name *','name')+'<label>Gender<select name="gender"><option value="">Not specified</option>'+['female','male','other'].map(function(x){return '<option value="'+x+'"'+(person.gender===x?' selected':'')+'>'+x[0].toUpperCase()+x.slice(1)+'</option>'}).join('')+'</select></label>'+field('Date of birth','birth','date')+field('Date of death (if applicable)','death','date')+field('Nickname','nickname')+field('Ancestral village / town','village')+field('District','district')+field('State / region','state')+field('Gotra (optional)','gotra')+field('Birthplace','birthplace')+field('Occupation','occupation')+field('Education','education')+field('Wedding date','marriage','date')+field('Source / record reference','source')+'<label class="full">Life story / family memories<textarea name="notes">'+esc(person.notes||'')+'</textarea></label></div>';
+ if(!p&&!relation)body+='<div class="divider"></div><label>Connect to existing person<select id="relationTarget"><option value="">No connection / root ancestor</option>'+people.map(function(q){return opt(q,targetId)}).join('')+'</select></label><label style="margin-top:10px">Relationship to this person<select id="relationChoice">'+[['none','No connection'],['father','Father'],['mother','Mother'],['brother','Brother'],['sister','Sister'],['spouse','Spouse / partner'],['son','Son'],['daughter','Daughter'],['child','Child']].map(function(x){return '<option value="'+x[0]+'"'+(relation===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select></label>';
+ else body+='<div class="divider"></div><label>First parent<select id="parent1"><option value="">Unknown / none</option>'+people.filter(function(q){return q.id!==p.id}).map(function(q){return opt(q,p.parents[0])}).join('')+'</select></label><label style="margin-top:10px">Second parent<select id="parent2"><option value="">Unknown / none</option>'+people.filter(function(q){return q.id!==p.id}).map(function(q){return opt(q,p.parents[1])}).join('')+'</select></label>';
  body+='<div class="actions"><button class="btn primary" type="submit">Save member</button><button class="btn" type="button" id="cancelForm">Cancel</button></div></form>';
  openModal(title,body);$('cancelForm').onclick=closeModal;
- $('memberForm').onsubmit=function(e){e.preventDefault();var fd=new FormData(this),name=String(fd.get('name')||'').trim();if(!name){alert('Please enter a name');return}var entry=p||norm({id:uid()});['name','gender','birth','death','nickname','village','district','state','gotra','birthplace','occupation','education','marriage','source','notes'].forEach(function(k){entry[k]=String(fd.get(k)||'').trim()});if(!p){people.push(entry);var rid=$('relationTarget').value,rel=$('relationChoice').value;if(rid)connect(entry,rel,byId(rid));if(!selfId){selfId=entry.id;localStorage.setItem(SELF,selfId)}}else{var first=$('parent1').value,second=$('parent2').value;entry.parents=[first,second].filter(function(x,i,a){return x&&a.indexOf(x)===i})}save();closeModal();if(!p)showProfile(entry.id)}
+ $('memberForm').onsubmit=function(e){e.preventDefault();var fd=new FormData(this),name=String(fd.get('name')||'').trim();if(!name){alert('Please enter a name');return}var entry=p||norm({id:uid()});['name','gender','birth','death','nickname','village','district','state','gotra','birthplace','occupation','education','marriage','source','notes'].forEach(function(k){entry[k]=String(fd.get(k)||'').trim()});if(!p){var rid=relation?targetId:$('relationTarget').value,rel=relation||$('relationChoice').value;if(rid&&!connect(entry,rel,byId(rid)))return;people.push(entry);if(!selfId){selfId=entry.id;localStorage.setItem(SELF,selfId)}}else{var first=$('parent1').value,second=$('parent2').value;var selectedParents=[first,second].filter(function(x,i,a){return x&&a.indexOf(x)===i});if(selectedParents.some(function(x){return !canParent(byId(x),entry)})){alert('Cannot assign a descendant as a parent');return}entry.parents=selectedParents}save();closeModal();if(!p)showProfile(entry.id)}
+}
+function openSetup(){
+ openModal('First, add yourself', '<div class="eyebrow">Step 1 · Your family begins here</div><p class="muted">Create your own profile first. Then tap Father, Mother or Brother: each will automatically connect to the right generation.</p><form id="setupForm"><label>Your name<input name="name" placeholder="Your full name" required autofocus></label><label style="margin-top:12px">Birthday (optional)<input type="date" name="birth"></label><div class="actions"><button class="btn primary" type="submit">Start my family tree →</button></div></form>');
+ $('setupForm').onsubmit=function(ev){ev.preventDefault();var data=new FormData(this),name=String(data.get('name')||'').trim();if(!name)return;var p=norm({id:uid(),name:name,birth:String(data.get('birth')||'')});people.push(p);selfId=p.id;localStorage.setItem(SELF,selfId);save();closeModal();nav('home')}
 }
 function showProfile(id){var p=byId(id);if(!p)return;selectedId=id;var parents=p.parents.map(byId).filter(Boolean),children=people.filter(function(q){return q.parents.includes(id)}),partners=p.spouses.map(byId).filter(Boolean);
  var line=function(k,v){return v?'<div class="birthday"><span class="muted">'+esc(k)+'</span><strong>'+esc(v)+'</strong></div>':''};
@@ -102,10 +189,10 @@ function backup(){download('Shakhayein-Family-Archive.json',JSON.stringify({form
 function ics(){var lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Shakhayein//Family Birthdays//EN'];people.forEach(function(p){var b=birthdayInfo(p);if(!b)return;var q=p.birth.split('-');lines.push('BEGIN:VEVENT','UID:'+p.id+'@shakhayein','DTSTART;VALUE=DATE:'+b.date.getFullYear()+q[1]+q[2],'RRULE:FREQ=YEARLY','SUMMARY:'+p.name.replace(/[,;\\\n]/g,' ')+' birthday','BEGIN:VALARM','TRIGGER:-P'+($('lead').value||'7')+'D','ACTION:DISPLAY','DESCRIPTION:Family birthday reminder','END:VALARM','END:VEVENT')});lines.push('END:VCALENDAR');download('Shakhayein-Family-Birthdays.ics',lines.join('\r\n'),'text/calendar')}
 function askNotification(){if(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.shakhayein){window.webkit.messageHandlers.shakhayein.postMessage({kind:'permission'});alert('When iOS asks, allow notifications for Shakhayein.')}else if('Notification'in window){Notification.requestPermission().then(function(p){alert('Notification permission: '+p+'. For reminders when the app is closed, use Calendar export.')})}else alert('For background reminders, export the birthday calendar.')}
 document.body.addEventListener('click',function(e){var t=e.target.closest('[data-view],[data-nav],[data-open],[data-relation],[data-relative],[data-edit],[data-self],[data-delete],[data-hist],[data-branch-history]');if(!t)return;
- if(t.dataset.view)nav(t.dataset.view);else if(t.dataset.nav)nav(t.dataset.nav);else if(t.dataset.open)showProfile(t.dataset.open);else if(t.dataset.relation){if(!byId(selfId)){addForm('',null,null);return}addForm(t.dataset.relation,selfId,null)}else if(t.dataset.relative){addForm(t.dataset.relative,t.dataset.to,null)}else if(t.dataset.edit){addForm('',null,t.dataset.edit)}else if(t.dataset.self){selfId=t.dataset.self;localStorage.setItem(SELF,selfId);save();showProfile(selfId)}else if(t.dataset.branchHistory){historyForm(null,t.dataset.branchHistory)}else if(t.dataset.hist){historyForm(t.dataset.hist,null)}else if(t.dataset.delete){var p=byId(t.dataset.delete);if(confirm('Delete '+p.name+'? The person will also be disconnected from family branches.')){people=people.filter(function(q){return q.id!==p.id});people.forEach(function(q){q.parents=q.parents.filter(function(x){return x!==p.id});q.spouses=q.spouses.filter(function(x){return x!==p.id})});if(selfId===p.id){selfId='';localStorage.removeItem(SELF)}closeModal();save()}}
+ if(t.dataset.view)nav(t.dataset.view);else if(t.dataset.nav)nav(t.dataset.nav);else if(t.dataset.open)showProfile(t.dataset.open);else if(t.dataset.relation){if(!byId(selfId)){openSetup();return}addForm(t.dataset.relation,selfId,null)}else if(t.dataset.relative){addForm(t.dataset.relative,t.dataset.to,null)}else if(t.dataset.edit){addForm('',null,t.dataset.edit)}else if(t.dataset.self){selfId=t.dataset.self;localStorage.setItem(SELF,selfId);save();showProfile(selfId)}else if(t.dataset.branchHistory){historyForm(null,t.dataset.branchHistory)}else if(t.dataset.hist){historyForm(t.dataset.hist,null)}else if(t.dataset.delete){var p=byId(t.dataset.delete);if(confirm('Delete '+p.name+'? The person will also be disconnected from family branches.')){people=people.filter(function(q){return q.id!==p.id});people.forEach(function(q){q.parents=q.parents.filter(function(x){return x!==p.id});q.spouses=q.spouses.filter(function(x){return x!==p.id})});if(selfId===p.id){selfId='';localStorage.removeItem(SELF)}closeModal();save()}}
 });
-$('topAdd').onclick=$('treeAdd').onclick=$('peopleAdd').onclick=$('otherBtn').onclick=function(){addForm('',selectedId||selfId,null)};
-$('selfBtn').onclick=function(){if(byId(selfId))showProfile(selfId);else addForm('',null,null)};
+$('topAdd').onclick=$('treeAdd').onclick=$('peopleAdd').onclick=$('otherBtn').onclick=function(){addForm('',selfId||selectedId,null)};
+$('selfBtn').onclick=function(){if(byId(selfId))showProfile(selfId);else openSetup()};
 $('closeModal').onclick=closeModal;$('modalWrap').onclick=function(e){if(e.target===this)closeModal()};
 $('search').oninput=render;$('newHistory').onclick=function(){historyForm(null,null)};
 $('backupBtn').onclick=$('backupAgain').onclick=backup;$('restoreBtn').onclick=function(){$('restoreFile').click()};
