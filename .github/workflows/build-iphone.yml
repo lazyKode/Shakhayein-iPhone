@@ -18,6 +18,10 @@ jobs:
         run: |
           mkdir -p ios/Shakhayein/Assets.xcassets/AppIcon.appiconset
           rsvg-convert -w 1024 -h 1024 ios/Shakhayein/BanyanIcon.svg -o ios/Shakhayein/Assets.xcassets/AppIcon.appiconset/Icon-1024.png
+      - name: Validate interface and navigation (automated smoke tests)
+        run: |
+          npm install --no-save jsdom@26
+          node tests/smoke.cjs
       - name: Generate Xcode project
         working-directory: ios
         run: xcodegen generate --spec project.yml
