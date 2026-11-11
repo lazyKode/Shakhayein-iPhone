@@ -536,6 +536,18 @@ function setParentSlot(child,slot,parentId){
 
 function parseDate(value){
  var text=String(value||'').trim();if(!text)return '';
+ // --MM-DD is the lossless representation for a birthday without a birth year.
+ var short=text.match(/^--(\d{1,2})-(\d{1,2})$/);
+ if(!short)short=text.match(/^(\d{1,2})[\/.\-](\d{1,2})$/);
+ if(!short&&/^\d{4}$/.test(text))short=[text,text.slice(2),text.slice(0,2)];
+ if(short){
+  var month=Number(short[1]),day=Number(short[2]);
+  if(month<1||month>12||day<1||day>31)return null;
+  // DD/MM typed by the user, but ISO partial "--MM-DD" is stored.
+  if(!text.startsWith('--')){day=Number(short[1]);month=Number(short[2])}
+  if(new Date(2000,month-1,day).getMonth()!==month-1)return null;
+  return '--'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
+ }
  if(/^\d{8}$/.test(text)){
   var iso=text.slice(0,4)+'-'+text.slice(4,6)+'-'+text.slice(6,8);
   var dmy=text.slice(0,2)+'/'+text.slice(2,4)+'/'+text.slice(4);
@@ -546,11 +558,25 @@ function parseDate(value){
  else{match=text.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/);
  if(!match)return null;d=+match[1];m=+match[2];y=+match[3]}
  if(y<1000||y>3000||m<1||m>12)return null;
- var validated=new Date(y,m-1,d);if(validated.getFullYear()!==y||validated.getMonth()!==m-1||validated.getDate()!==d)return null;
+ var validated=new Date(y,m-1,d);
+ if(validated.getFullYear()!==y||validated.getMonth()!==m-1||validated.getDate()!==d)return null;
  return String(y).padStart(4,'0')+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');
 }
-function displayDate(iso){var v=parseDate(iso);if(!v)return '';var parts=v.split('-');return parts[2]+'/'+parts[1]+'/'+parts[0]}
-function writtenDate(iso){var d=parseDate(iso);if(!d)return 'date unknown';var parts=d.split('-');return [parts[2],parts[1],parts[0]].join('/')}
+function displayDate(value){
+ var v=parseDate(value);if(!v)return '';
+ if(v.startsWith('--'))return v.slice(5,7)+'/'+v.slice(2,4);
+ var parts=v.split('-');return parts[2]+'/'+parts[1]+'/'+parts[0];
+}
+function writtenDate(value){
+ var d=parseDate(value);if(!d)return 'date unknown';
+ if(d.startsWith('--'))return d.slice(5,7)+'/'+d.slice(2,4)+' (year unknown)';
+ return displayDate(d);
+}
+function birthdayParts(value){
+ var d=parseDate(value);if(!d)return null;
+ if(d.startsWith('--'))return {month:Number(d.slice(2,4)),day:Number(d.slice(5,7)),birthYear:null};
+ var x=d.split('-').map(Number);return {month:x[1],day:x[2],birthYear:x[0]};
+}
 function isDeparted(p){return !!(p.deceased||p.death)}
 function lifeLabel(p){
  if(isDeparted(p))return '🕊 Soul departed · '+(p.birth?writtenDate(p.birth):'Birth unknown')+' — '+(p.death?writtenDate(p.death):'Departure unknown');
@@ -734,7 +760,18 @@ function showUpcomingBirthdays(){
  $('birthdayWrap').classList.add('open');
 }
 
-function birthdayInfo(p){if(isDeparted(p))return null;if(!/^\d{4}-\d{2}-\d{2}$/.test(p.birth))return null;var q=p.birth.split('-').map(Number),now=new Date(),yr=now.getFullYear(),day=new Date(yr,q[1]-1,q[2],12);if(day.getMonth()!==q[1]-1)return null;if(day<new Date(now.getFullYear(),now.getMonth(),now.getDate())){yr++;day=new Date(yr,q[1]-1,q[2],12)}return {date:day,days:Math.round((day-new Date(now.getFullYear(),now.getMonth(),now.getDate(),12))/86400000),age:yr-q[0]}}
+function birthdayInfo(p){
+ if(isDeparted(p))return null;
+ var parts=birthdayParts(p.birth);if(!parts)return null;
+ var now=new Date(),year=now.getFullYear(),today=new Date(year,now.getMonth(),now.getDate(),12);
+ function occurrence(y){
+  // 29 February birthdays use February 28 in non-leap years for reminders.
+  if(parts.month===2&&parts.day===29&&!((y%4===0&&y%100!==0)||y%400===0))return new Date(y,1,28,12);
+  return new Date(y,parts.month-1,parts.day,12);
+ }
+ var day=occurrence(year);if(day<today){year++;day=occurrence(year)}
+ return {date:day,days:Math.round((day-today)/86400000),age:parts.birthYear!==null?year-parts.birthYear:null};
+}
 function birthdays(){return people.map(function(p){return {p:p,b:birthdayInfo(p)}}).filter(function(x){return x.b}).sort(function(a,b){return a.b.date-b.b.date})}
 function generations(){
  // Parent generations are above children. Spouses and explicit siblings share rows.
@@ -769,7 +806,7 @@ function generations(){
 function card(p){var d=birthdayInfo(p),parents=p.parents.map(byId).filter(Boolean).map(function(x){return x.name}).join(' & ');return '<button class="person" data-open="'+esc(p.id)+'"><span class="avatar">'+esc(p.name.trim().slice(0,1).toUpperCase()||'•')+'</span><span class="grow"><strong>'+esc(p.name)+'</strong><small>'+esc([p.village,parents?'Parents: '+parents:''].filter(Boolean).join(' · ')||'Tap to view family history')+'</small><span class="personLife'+(isDeparted(p)?' departed':'')+'">'+esc(lifeLabel(p))+'</span></span><span class="muted">'+(d?'🎂 '+d.date.toLocaleDateString(undefined,{month:'short',day:'numeric'}):'›')+'</span></button>'}
 function render(){var g=generations(),bs=birthdays(),number=Math.max.apply(null,Object.values(g).concat([-1]))+1;
  $('personCount').textContent=people.length;$('chromeSubtitle').textContent=people.length?people.length+' FAMILY MEMBERS · '+number+' GENERATIONS':'OUR FAMILY ROOTS';$('generationCount').textContent=people.length?number:0;$('nextBirthday').textContent=bs.length?bs[0].b.days+'d':'—';
- $('homeBirthdays').innerHTML=bs.length?bs.slice(0,4).map(function(x){return '<div class="birthday"><span><strong>'+esc(x.p.name)+'</strong><div class="muted">'+x.b.date.toLocaleDateString(undefined,{month:'long',day:'numeric'})+' · Turning '+x.b.age+'</div></span><span class="chip">'+(x.b.days===0?'Today!':x.b.days+' days')+'</span></div>'}).join(''):'<div class="empty">Add family birthdays to see reminders here.</div>';
+ $('homeBirthdays').innerHTML=bs.length?bs.slice(0,4).map(function(x){return '<div class="birthday"><span><strong>'+esc(x.p.name)+'</strong><div class="muted">'+x.b.date.toLocaleDateString(undefined,{month:'long',day:'numeric'})+(x.b.age!=null?' · Turning '+x.b.age:' · Birth year unknown')+'</div></span><span class="chip">'+(x.b.days===0?'Today!':x.b.days+' days')+'</span></div>'}).join(''):'<div class="empty">Add family birthdays to see reminders here.</div>';
  var q=$('search').value.toLowerCase().trim(),matches=q?matchingMembers(q):people.slice();
  $('peopleList').innerHTML=matches.length?matches.map(card).join(''):'<div class="empty">No people yet. Add your first family member.</div>';
  $('birthdayList').innerHTML=bs.length?bs.map(function(x){return '<div class="birthday"><span><strong>'+esc(x.p.name)+'</strong><div class="muted">'+x.b.date.toLocaleDateString(undefined,{month:'long',day:'numeric'})+' · Turning '+x.b.age+'</div></span><span class="chip">'+(x.b.days===0?'Today!':x.b.days+' days away')+'</span></div>'}).join(''):'<div class="empty">No birthdays recorded.</div>';
@@ -1049,7 +1086,7 @@ function forestRowMembers(members,gen,level,reference){
 }
 function forestPersonCard(p,mode){
  var name=p.name.trim()||'Unnamed member',
-     birth=p.birth?new Date(p.birth+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):knownBirthYear(p)!==null?'Born around '+knownBirthYear(p):'Birth date unknown',
+     birth=p.birth?writtenDate(p.birth):knownBirthYear(p)!==null?'Born around '+knownBirthYear(p):'Birth date unknown',
      initials=name.split(/\s+/).slice(0,2).map(function(n){return n[0]||''}).join('').toUpperCase(),
      role=modeLabelForPerson(p),
      deceased=isDeparted(p);
@@ -1543,7 +1580,7 @@ function openModal(title,body){$('modalTitle').textContent=title;$('modalBody').
 function closeModal(){$('modalWrap').classList.remove('open')}
 function opt(p,selected){return '<option value="'+esc(p.id)+'"'+(selected===p.id?' selected':'')+'>'+esc(p.name)+'</option>'}
 function addForm(relation,targetId,editId){var p=editId?byId(editId):null;var suffix=relation?' · '+relation:'',target=byId(targetId);var title=p?'Edit '+p.name:'New family member'+suffix;var person=p||norm({});if(!p&&relation){person.gender={father:'male',mother:'female',brother:'male',sister:'female',son:'male',daughter:'female'}[relation]||'';}
- var field=function(label,key,type){var isDate=type==='date',value=isDate?displayDate(person[key]):person[key]||'';return '<label>'+label+'<input type="text" '+(isDate?'inputmode="numeric" placeholder="DD/MM/YYYY" autocomplete="off"':'')+' name="'+key+'" value="'+esc(value)+'">'+(isDate?'<small class="dateHelp">Type DD/MM/YYYY or 8 digits (31101987). Leave blank if unknown.</small>':'')+'</label>'};
+ var field=function(label,key,type){var isDate=type==='date',value=isDate?displayDate(person[key]):person[key]||'';return '<label>'+label+'<input type="text" '+(isDate?'inputmode="numeric" placeholder="DD/MM/YYYY or DD/MM" autocomplete="off"':'')+' name="'+key+'" value="'+esc(value)+'">'+(isDate?'<small class="dateHelp">Type DD/MM/YYYY, DD/MM, or 31101987. Leave blank if unknown.</small>':'')+'</label>'};
  var body='<form id="memberForm">'+(!p&&relation&&target?'<div class="notice" style="margin-bottom:14px">Adding <strong>'+esc(relation)+'</strong> to '+esc(target.name)+'’s family. The app will place this person in the correct generation.</div>':'')+'<div class="formGrid">'+field('Full name *','name')+field('Birthday (optional)','birth','date')+
  '<label>Sibling birth order <small class="dateHelp">1 = eldest, 2 = next eldest. Helpful when DOB is unknown.</small><input type="number" inputmode="numeric" name="birthOrder" min="1" max="99" placeholder="Optional" value="'+esc(person.birthOrder||'')+'"></label>'+
  '<label>Birth year, if exact DOB unknown<input type="number" inputmode="numeric" name="birthYear" min="1000" max="3000" placeholder="e.g. 1955" value="'+esc(person.birthYear||'')+'"></label>'+
@@ -1552,7 +1589,7 @@ function addForm(relation,targetId,editId){var p=editId?byId(editId):null;var su
  else if(p)body+='<div class="divider"></div><label>First parent<select id="parent1"><option value="">Unknown / none</option>'+people.filter(function(q){return q.id!==p.id}).map(function(q){return opt(q,p.parents[0])}).join('')+'</select></label><label style="margin-top:10px">Second parent<select id="parent2"><option value="">Unknown / none</option>'+people.filter(function(q){return q.id!==p.id}).map(function(q){return opt(q,p.parents[1])}).join('')+'</select></label>';
  body+='<div class="actions"><button class="btn primary" type="submit">Save member</button><button class="btn" type="button" id="cancelForm">Cancel</button></div></form>';
  openModal(title,body);$('cancelForm').onclick=closeModal;$('lifeStatus').onchange=function(){$('deathBox').style.display=this.value==='departed'?'block':'none'};
- $('memberForm').onsubmit=function(e){e.preventDefault();var fd=new FormData(this),name=String(fd.get('name')||'').trim();if(!name){alert('Please enter a name');return}var birth=parseDate(fd.get('birth')),death=parseDate(fd.get('death')),marriage=parseDate(fd.get('marriage'));if(birth===null||death===null||marriage===null){alert('Type DD/MM/YYYY or eight digits (31101987); leave unknown dates blank.');return}var orderInput=String(fd.get('birthOrder')||'').trim(),yearInput=String(fd.get('birthYear')||'').trim();
+ $('memberForm').onsubmit=function(e){e.preventDefault();var fd=new FormData(this),name=String(fd.get('name')||'').trim();if(!name){alert('Please enter a name');return}var birth=parseDate(fd.get('birth')),death=parseDate(fd.get('death')),marriage=parseDate(fd.get('marriage'));if(birth===null||death===null||marriage===null){alert('Use DD/MM/YYYY, DD/MM, or 31101987; dates may be blank.');return}var orderInput=String(fd.get('birthOrder')||'').trim(),yearInput=String(fd.get('birthYear')||'').trim();
  if(orderInput&&(!/^[0-9]+$/.test(orderInput)||Number(orderInput)<1||Number(orderInput)>99)){alert('Sibling birth order must be a number from 1 to 99.');return}
  if(yearInput&&(!/^[0-9]{4}$/.test(yearInput)||Number(yearInput)<1000||Number(yearInput)>3000)){alert('Enter a four-digit birth year or leave it blank.');return}
  var departed=fd.get('lifeStatus')==='departed';if(departed&&birth&&death&&death<birth){alert('Passing date cannot precede birth date.');return}var entry=p||norm({id:uid()});['name','gender','birth','death','nickname','village','district','state','gotra','birthplace','occupation','education','marriage','source','notes'].forEach(function(k){entry[k]=String(fd.get(k)==null?(person[k]||''):fd.get(k)).trim()});entry.birth=birth;entry.birthOrder=orderInput;entry.birthYear=yearInput;entry.death=departed?death:'';entry.marriage=marriage;entry.deceased=departed;if(!p){var rid=relation?targetId:$('relationTarget').value,rel=relation||$('relationChoice').value;if(rid&&!connect(entry,rel,byId(rid)))return;people.push(entry);if(!selfId){selfId=entry.id;localStorage.setItem(SELF,selfId)}}else{var first=$('parent1').value,second=$('parent2').value;var selectedParents=[first,second].filter(function(x,i,a){return x&&a.indexOf(x)===i});if(selectedParents.some(function(x){return !canParent(byId(x),entry)})){alert('Cannot assign a descendant as a parent');return}entry.parents=selectedParents}save();closeModal();if(!p)showProfile(entry.id)}
@@ -1604,7 +1641,7 @@ function historyForm(id,personId){var h=history.find(function(x){return x.id===i
 }
 function download(name,content,type){var b=new Blob([content],{type:type||'application/octet-stream'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},5000)}
 function backup(){download('Shakhayein-Family-Archive.json',JSON.stringify({format:'shakhayein-archive-v2',version:2,people:people,history:history,selfId:selfId,selectedId:selectedId,generationLabels:generationLabels,menuAnimations:motionEnabled,treeMode:treeMode,settings:JSON.parse(localStorage.getItem(SETKEY)||'{}')},null,2),'application/json')}
-function ics(){var lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Shakhayein//Family Birthdays//EN'];people.forEach(function(p){var b=birthdayInfo(p);if(!b)return;var q=p.birth.split('-');lines.push('BEGIN:VEVENT','UID:'+p.id+'@shakhayein','DTSTART;VALUE=DATE:'+b.date.getFullYear()+q[1]+q[2],'RRULE:FREQ=YEARLY','SUMMARY:'+p.name.replace(/[,;\\\n]/g,' ')+' birthday','BEGIN:VALARM','TRIGGER:-P'+($('lead').value||'7')+'D','ACTION:DISPLAY','DESCRIPTION:Family birthday reminder','END:VALARM','END:VEVENT')});lines.push('END:VCALENDAR');download('Shakhayein-Family-Birthdays.ics',lines.join('\r\n'),'text/calendar')}
+function ics(){var lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Shakhayein//Family Birthdays//EN'];people.forEach(function(p){var b=birthdayInfo(p);if(!b)return;var dateStr=b.date.getFullYear()+String(b.date.getMonth()+1).padStart(2,'0')+String(b.date.getDate()).padStart(2,'0');lines.push('BEGIN:VEVENT','UID:'+p.id+'@shakhayein','DTSTART;VALUE=DATE:'+dateStr,'RRULE:FREQ=YEARLY','SUMMARY:'+p.name.replace(/[,;\\\n]/g,' ')+' birthday','BEGIN:VALARM','TRIGGER:-P'+($('lead').value||'7')+'D','ACTION:DISPLAY','DESCRIPTION:Family birthday reminder','END:VALARM','END:VEVENT')});lines.push('END:VCALENDAR');download('Shakhayein-Family-Birthdays.ics',lines.join('\r\n'),'text/calendar')}
 function askNotification(){if(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.shakhayein){window.webkit.messageHandlers.shakhayein.postMessage({kind:'permission'});alert('When iOS asks, allow notifications for Shakhayein.')}else if('Notification'in window){Notification.requestPermission().then(function(p){alert('Notification permission: '+p+'. For reminders when the app is closed, use Calendar export.')})}else alert('For background reminders, export the birthday calendar.')}
 document.body.addEventListener('click',function(e){var t=e.target.closest('[data-view],[data-nav],[data-open],[data-relation],[data-relative],[data-edit],[data-self],[data-delete],[data-hist],[data-branch-history],[data-children],[data-jump],[data-forest-jump],[data-start-tree],[data-gen],[data-full-tree],[data-rel-view]');if(!t)return;
  if(t.hasAttribute('data-start-tree'))openSetup();else if(t.hasAttribute('data-full-tree'))showFullTree();else if(t.dataset.relView)viewRelationship(t.dataset.relView);else if(t.hasAttribute('data-gen'))editGeneration(t.dataset.gen);else if(t.dataset.forestJump)jumpForestBranch(t.dataset.forestJump);else if(t.dataset.jump)focusMember(t.dataset.jump);else if(t.dataset.view)nav(t.dataset.view);else if(t.dataset.nav)nav(t.dataset.nav);else if(t.dataset.open)showProfile(t.dataset.open);else if(t.dataset.relation){if(!byId(selfId)){openSetup();return}addForm(t.dataset.relation,selfId,null)}else if(t.dataset.relative){addForm(t.dataset.relative,t.dataset.to,null)}else if(t.dataset.edit){addForm('',null,t.dataset.edit)}else if(t.dataset.self){selfId=t.dataset.self;localStorage.setItem(SELF,selfId);save();showProfile(selfId)}else if(t.dataset.children){childCountForm(t.dataset.children)}else if(t.dataset.branchHistory){historyForm(null,t.dataset.branchHistory)}else if(t.dataset.hist){historyForm(t.dataset.hist,null)}else if(t.dataset.delete){confirmDeleteMember(t.dataset.delete)}
