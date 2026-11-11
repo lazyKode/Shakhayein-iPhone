@@ -117,6 +117,8 @@ private struct Member: Decodable {
     let id: String
     let name: String
     let birth: String
+    let deceased: Bool?
+    let death: String?
 }
 private struct Preferences: Decodable { let lead: Int? }
 private enum ReminderScheduler {
@@ -135,6 +137,7 @@ private enum ReminderScheduler {
             var scheduled = 0
             for member in members {
                 guard scheduled < 60, !member.name.isEmpty else { continue }
+                guard member.deceased != true && (member.death?.isEmpty ?? true) else { continue }
                 let parts = member.birth.split(separator:"-").compactMap { Int($0) }
                 guard parts.count == 3, (1...12).contains(parts[1]), (1...31).contains(parts[2]) else { continue }
                 var birthday = DateComponents()
