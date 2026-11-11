@@ -7,6 +7,10 @@ on:
       - 'ios/**'
       - 'tests/**'
       - '.github/workflows/build-iphone.yml'
+# Keep only the newest push build; manual Run workflow requests stay independent.
+concurrency:
+  group: shakhayein-ipa-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   build-iphone:
     runs-on: macos-15
