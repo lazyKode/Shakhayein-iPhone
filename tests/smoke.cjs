@@ -421,7 +421,7 @@ try{
  assert.deepEqual(laneTypes(),['maternal'],'Chart switches to mother family only');
  assert(nd.querySelector('.treeNode.genePerson[data-open="self"]'),'Chart includes user as mother’s descendant');
  assert(nd.querySelector('.treeNode.genePerson[data-open="wife"]'),'Chart includes wife via marriage');
- assert.equal(nd.querySelectorAll('.treeNode.genePerson').length,2);
+ assert.equal(nd.querySelectorAll('.treeNode.genePerson').length,5,'Mother branch includes maternal uncle, both parents, user and wife');
  choose('inlaws');
  assert.deepEqual(laneTypes(),['inlaws'],'Chart switches to partner ancestry only');
  assert(nd.querySelector('.treeNode.genePerson[data-open="self"]'),'Partner chart includes husband');
