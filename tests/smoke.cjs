@@ -85,8 +85,8 @@ assert(!d.body.classList.contains('menu-open'));
 submit('Test Person');
 assert.equal(data().length,1);
 assert.equal(member('Test Person').birth,'','Unknown birth date must be allowed');
-assert(d.querySelector('#overviewViewport .forestPerson'),'Person should appear on horizontal forest. JS errors: '+errors.join(' | ')+' | Family overview: '+d.querySelector('#overviewViewport').innerHTML.slice(0,450));
-assert(d.querySelector('.forestPerson[data-open="'+member('Test Person').id+'"]'),'Forest cards link to the correct person');
+assert(d.querySelector('#overviewViewport .forestPerson'),'One active family is rendered. JS errors: '+errors.join(' | '));
+assert(d.querySelector('.forestPerson[data-open="'+member('Test Person').id+'"]'),'Household card links to the first person');
 click('[data-relative="father"]');
 submit('Father Example','15021956');
 assert.equal(member('Father Example').birth,'1956-02-15','Typed date normalized to ISO');
@@ -107,9 +107,9 @@ const father=positions('Father Example'),mother=positions('Mother Example'),me=p
 assert.equal(father.y,mother.y,'Parents share a generation');
 assert(father.y<me.y,'Parents are above child');
 assert.equal(me.y,brother.y,'Siblings share a generation');
-assert(d.querySelector('#overviewViewport .forestGeneration')&&d.querySelector('#overviewViewport .forestHouseGen'),'Ancestor and household generations must be labeled');
+assert(d.querySelector('#overviewViewport .forestGeneration'),'Selected ancestral tree has its generation label');
 assert(d.querySelector('#overviewViewport .forestTreeTop'),'Separate ancestral trees must have names');
-assert(d.querySelector('#overviewViewport .forestDescendant'),'Ancestry links to the shared household without crossing the other family tree');
+assert(d.querySelector('#overviewViewport .forestDescendant'),'Ancestral tree has a path toward the shared household');
 assert(d.querySelector('#treeWorld svg path'),'Tree has visible connecting branches');
 const zoomBefore=parseInt(d.querySelector('#zoomLevel').textContent,10);
 click('#zoomUpFloat');
@@ -166,7 +166,7 @@ const kidX=newKids.map(p=>parseFloat(d.querySelector('.forestPosition:has(.fores
 assert.equal(new Set(kidX).size,newKids.length,'Every child gets a distinct horizontal position');
 const kidChartY=newKids.map(p=>parseFloat(d.querySelector('.treeNode[data-open="'+p.id+'"]').style.top));
 assert(kidChartY.every(y=>y===kidChartY[0]),'Full Chart also keeps every child on the same horizontal generation');
-assert(parseFloat(d.querySelector('.forestTree.forest-origin').style.width)>390,'Wide generation extends horizontally beyond phone width instead of wrapping');
+assert(parseFloat(d.querySelector('.forestTree.forest-origin').style.width)>390,'Wide sibling generation extends horizontally rather than wrapping');
 console.log('✓ Couple adjacency, two-parent children and bulk generation');
 openMember('Father Example');
 click('[data-relative="brother"]');
@@ -318,8 +318,7 @@ setTimeout(()=>{
 
 
 
-// A 390px iPhone family with paternal and maternal siblings and a separate
-// partner ancestry. Birth years below are TEST DATA, not actual family claims.
+// Regression: one family at a time, optional ages and partial birthday dates.
 const mobileMembers=[
  {id:'f1',name:'Father Example',parents:[],spouses:['m1'],gender:'male',birth:'1958-06-01',birthOrder:'4'},
  {id:'m1',name:'Mother Example',parents:[],spouses:['f1'],gender:'female',birth:'1955-03-01',birthOrder:'2'},
@@ -339,89 +338,112 @@ const narrowDom=makeWindow(win=>{
  Object.defineProperty(win,'innerHeight',{configurable:true,value:844});
  win.localStorage.setItem('kinship-family-v1',JSON.stringify(mobileMembers));
  win.localStorage.setItem('shakhayein-self-id','self');
- win.HTMLElement.prototype.scrollTo=function(args){this.scrollLeft=args.left||0};
+ win.HTMLElement.prototype.scrollTo=function(args){this.scrollLeft=args?.left||0};
 });
-const nd=narrowDom.window.document;
-const chartMember=id=>{
- const el=nd.querySelector('.treeNode.genePerson[data-open="'+id+'"]');
- assert(el,'Missing chart member '+id);
- return {x:parseFloat(el.style.left),y:parseFloat(el.style.top),el};
+const nd=narrowDom.window.document,ME=narrowDom.window.Event;
+const memberWith=id=>{
+ const saved=JSON.parse(narrowDom.window.localStorage.getItem('kinship-family-v1'));
+ return saved.find(p=>p.id===id);
 };
-const within=(branch,id)=>{
- const el=branch.querySelector('.forestPosition:has(.forestPerson[data-open="'+id+'"])');
- assert(el,'Missing '+id+' from '+branch.dataset.forestFamily+' branch');
- return {x:parseFloat(el.style.left),y:parseFloat(el.style.top),el};
+const choose=type=>{
+ const option=[...nd.querySelector('#activeFamilySelect').options].find(o=>o.value.includes('-'+type+'-')||(type==='household'&&o.value==='gene-household'));
+ assert(option,'Missing family choice '+type);
+ const control=nd.querySelector('#activeFamilySelect');
+ control.value=option.value;control.dispatchEvent(new ME('change',{bubbles:true}));
 };
-try {
- assert(nd.querySelector('#tree').classList.contains('overview-mode'),'Family forest is the default');
- const trees=nd.querySelectorAll('#forestRail .forestTree');
- assert.equal(trees.length,3,'Father, mother and partner must have independent ancestry trees');
- assert.deepEqual(Array.from(trees).map(x=>x.dataset.forestFamily),['origin','maternal','inlaws']);
- assert(trees[0].textContent.includes('Father Example'));
- assert(trees[1].textContent.includes('Mother Example'));
- assert(trees[2].textContent.includes('Father in Law'));
- const idsIn=branch=>Array.from(branch.querySelectorAll('.forestPerson')).map(x=>x.dataset.open);
- assert.deepEqual(new Set(idsIn(trees[0])),new Set(['f1','p1','p2','p3','p4','p5']),'Five brothers belong exclusively to paternal side');
- assert.deepEqual(new Set(idsIn(trees[1])),new Set(['m1','mu']),'Mother and maternal uncle are their own family');
- assert.deepEqual(new Set(idsIn(trees[2])),new Set(['f2','m2']),'Spouse ancestry remains independent');
- const fatherIds=['p1','p2','p3','f1','p4','p5'];
- const locations=fatherIds.map(id=>within(trees[0],id));
- assert(locations.every(p=>p.y===locations[0].y),'Five brothers and father stay in ONE generation row');
- assert(locations.every((p,i)=>i===0||p.x>locations[i-1].x),'Father and all brothers appear OLDEST to YOUNGEST');
- assert(parseFloat(trees[0].style.width)>390,'Large sibling generation scrolls sideways without wrapping');
- const maternalUncle=within(trees[1],'mu'),mother=within(trees[1],'m1');
- assert.equal(maternalUncle.y,mother.y,'Maternal uncle is on mother’s generation');
- assert(maternalUncle.x<mother.x,'Older maternal uncle appears to left of mother');
- const uncleCard=nd.querySelector('.forestPerson[data-open="mu"]');
- assert(uncleCard.textContent.includes('Maternal uncle'),'Maternal uncle role is explicit');
- assert(uncleCard.textContent.includes('1952'),'Approximate year is displayed without fake exact birthday');
- assert.equal(nd.querySelectorAll('.forestHousehold .forestPerson').length,2,'Joined household has exactly two partners');
- assert.equal(nd.querySelectorAll('#overviewViewport .forestPerson').length,mobileMembers.length,'No duplicate people in overview');
- const jumps=nd.querySelectorAll('.forestJump');
- assert.equal(jumps.length,3,'All three families have separate jump controls');
- jumps[1].click();
- assert(nd.querySelector('#overviewViewport .forestTree.forest-maternal'),'Maternal family jump remains available');
- uncleCard.click();
- assert(nd.querySelector('#modalWrap').classList.contains('open'),'Maternal uncle card opens its profile');
- nd.querySelector('#closeModal').click();
+const forestNode=id=>{
+ const n=nd.querySelector('.forestPerson[data-open="'+id+'"]');
+ assert(n,'Missing visible person '+id);
+ return n;
+};
+const position=id=>{
+ const p=nd.querySelector('.forestPosition:has(.forestPerson[data-open="'+id+'"])');
+ assert(p,'Missing positioned person '+id);
+ return {x:parseFloat(p.style.left),y:parseFloat(p.style.top)};
+};
+const laneTypes=()=>[...nd.querySelectorAll('.chartLane')].map(x=>x.dataset.chartFamily);
+try{
+ assert(nd.querySelector('#tree').classList.contains('overview-mode'));
+ assert.equal(nd.querySelectorAll('#forestRail .forestTree').length,1,'Only one ancestral tree is visible');
+ assert.equal(nd.querySelector('#activeFamilySelect').options.length,4,'Father, Mother, Partner and Household are available');
+ assert.equal(nd.querySelector('#forestRail .forestTree').dataset.forestFamily,'origin');
+ const brothers=['p1','p2','p3','f1','p4','p5'];
+ const coords=brothers.map(position);
+ assert(coords.every(c=>c.y===coords[0].y),'All brothers share one horizontal generation');
+ assert(coords.every((c,i)=>i===0||c.x>coords[i-1].x),'Brothers ordered oldest to youngest');
+ assert(!nd.querySelector('.forestPerson[data-open="mu"]'),'Maternal uncle is NOT mixed into father branch');
+ assert(!nd.querySelector('.forestPerson[data-open="wife"]'),'Spouse is not duplicated in paternal branch');
+ assert(nd.querySelector('.forestTree').textContent.includes('Father Example'),'Father branch labeled');
+ choose('maternal');
+ assert.equal(nd.querySelectorAll('.forestTree').length,1,'Switching family replaces the tree');
+ assert.equal(nd.querySelector('.forestTree').dataset.forestFamily,'maternal');
+ const uncle=position('mu'),mother=position('m1');
+ assert.equal(uncle.y,mother.y,'Maternal uncle belongs to mother generation');
+ assert(uncle.x<mother.x,'Older uncle appears before mother');
+ assert(forestNode('mu').textContent.includes('Maternal uncle'));
+ choose('inlaws');
+ assert.equal(nd.querySelector('.forestTree').dataset.forestFamily,'inlaws');
+ assert(forestNode('f2')&&forestNode('m2'),'Partner parents visible');
+ assert(!nd.querySelector('.forestPerson[data-open="f1"]'),'Father branch hidden');
+ choose('household');
+ assert(nd.querySelector('.forestHousehold'),'Shared household replaces ancestral tree');
+ assert.equal(nd.querySelectorAll('#forestRail .forestTree').length,0);
+ assert.equal(nd.querySelectorAll('.forestHousehold .forestPerson').length,2);
+ choose('origin');
  nd.querySelector('#modeChart').click();
- assert(nd.querySelector('#tree').classList.contains('chart-mode'));
- const lanes=Array.from(nd.querySelectorAll('.chartLane')).map(x=>x.dataset.chartFamily);
- assert.deepEqual(lanes,['origin','maternal','household','inlaws'],'Chart preserves maternal ancestors independently');
- const chartFather=fatherIds.map(chartMember);
- assert(chartFather.every(p=>p.y===chartFather[0].y),'All paternal brothers are in the same chart generation');
- assert(chartFather.every((p,i)=>i===0||p.x>chartFather[i-1].x),'Chart displays brothers in chronological birth order');
- assert.equal(chartMember('mu').y,chartMember('m1').y,'Maternal uncle shares mother’s chart row');
- assert(chartMember('mu').x<chartMember('m1').x,'Maternal uncle is older than mother in chart');
- assert.equal(chartMember('self').y,chartMember('wife').y,'Spouses share the same generation');
- assert(chartMember('self').y>chartMember('f1').y,'Children belong below parents');
- assert(nd.querySelector('.geneChildDrop[data-child="self"]'),'Parent line connects both ancestral sides to child');
- assert(nd.querySelector('.geneSiblingLink'),'Recorded sibling connections are rendered');
- nd.querySelector('[data-chart-scope="origin"]').click();
- assert.deepEqual(Array.from(nd.querySelectorAll('.chartLane')).map(x=>x.dataset.chartFamily),['origin','maternal','household'],'My roots includes BOTH mother and father');
- nd.querySelector('[data-chart-scope="inlaws"]').click();
- assert.deepEqual(Array.from(nd.querySelectorAll('.chartLane')).map(x=>x.dataset.chartFamily),['household','inlaws']);
- nd.querySelector('[data-chart-scope="household"]').click();
- assert.deepEqual(Array.from(nd.querySelectorAll('.chartLane')).map(x=>x.dataset.chartFamily),['household']);
- nd.querySelector('[data-chart-scope="all"]').click();
- assert.equal(nd.querySelectorAll('.chartLane').length,4);
+ assert.deepEqual(laneTypes(),['origin'],'Chart shows only the selected father family');
+ assert.equal(nd.querySelectorAll('.treeNode.genePerson').length,6);
+ choose('maternal');
+ assert.deepEqual(laneTypes(),['maternal'],'Chart switches to mother family only');
+ assert.equal(nd.querySelectorAll('.treeNode.genePerson').length,2);
+ choose('inlaws');
+ assert.deepEqual(laneTypes(),['inlaws'],'Chart switches to partner ancestry only');
+ choose('household');
+ assert.deepEqual(laneTypes(),['household'],'Chart switches to shared household only');
  nd.querySelector('#modeOverview').click();
+ choose('origin');
+ // Exact DOB unknown is allowed, and entering age later should automatically reorder.
+ forestNode('p5').click();
+ nd.querySelector('[data-edit]').click();
+ const edit=nd.querySelector('#memberForm');
+ assert.equal(edit.querySelector('[name=approxAge]').value,'');
+ assert.equal(edit.querySelector('[name=birth]').value,'');
+ edit.querySelector('[name=birthOrder]').value='6';
+ edit.querySelector('[name=approxAge]').value='85';
+ edit.dispatchEvent(new ME('submit',{bubbles:true,cancelable:true}));
+ assert.equal(memberWith('p5').birth,'','Approx age never invents a full DOB');
+ assert.equal(memberWith('p5').approxAge,'85');
+ assert.equal(position('p5').x,Math.min(...brothers.map(id=>position(id).x)),'Updated age immediately moves oldest brother left');
+ nd.querySelector('#closeModal').click();
+ // A date of day/month ONLY triggers birthdays without a fake age or birth year.
+ forestNode('p5').click();
+ nd.querySelector('[data-edit]').click();
+ const edit2=nd.querySelector('#memberForm');
+ edit2.querySelector('[name=birth]').value='15/03';
+ edit2.querySelector('[name=approxAge]').value='';
+ edit2.querySelector('[name=birthYear]').value='';
+ edit2.querySelector('[name=birthOrder]').value='';
+ edit2.dispatchEvent(new ME('submit',{bubbles:true,cancelable:true}));
+ assert.equal(memberWith('p5').birth,'--03-15');
+ assert.equal(memberWith('p5').approxAge,'');
+ assert(forestNode('p5').textContent.includes('15/03'),'Yearless birthday displays only day and month');
+ assert(!forestNode('p5').textContent.includes('85'),'Removed age is not displayed');
+ nd.querySelector('#closeModal').click();
+ // No DOB, no approximate age, and no sibling rank are still valid.
+ forestNode('p5').click();
+ nd.querySelector('[data-edit]').click();
+ const edit3=nd.querySelector('#memberForm');
+ edit3.querySelector('[name=birth]').value='';
+ edit3.querySelector('[name=approxAge]').value='';
+ edit3.querySelector('[name=birthYear]').value='';
+ edit3.querySelector('[name=birthOrder]').value='';
+ edit3.dispatchEvent(new ME('submit',{bubbles:true,cancelable:true}));
+ assert.equal(memberWith('p5').birth,'');
+ assert.equal(memberWith('p5').birthYear,'');
+ assert.equal(memberWith('p5').birthOrder,'');
+ assert.equal(memberWith('p5').approxAge,'');
+ assert(forestNode('p5'),'Unknown age person remains visible');
+ nd.querySelector('#closeModal').click();
  nd.querySelector('#skipSplash').click();
- console.log('✓ Maternal uncle separate, paternal five-brother oldest-to-youngest order, 3 ancestral trees');
-
- // Rank-only DOB entry remains editable; unknown exact DOB stays unknown.
- const m=nd.querySelector('.forestPerson[data-open="p5"]');
- m.click();nd.querySelector('[data-edit]').click();
- const form=nd.querySelector('#memberForm');
- assert.equal(form.querySelector('[name=birthOrder]').value,'6');
- assert.equal(form.querySelector('[name=birth]').value,'');
- form.querySelector('[name=birthOrder]').value='5';
- form.querySelector('[name=birthYear]').value='1965';
- form.dispatchEvent(new narrowDom.window.Event('submit',{bubbles:true,cancelable:true}));
- const stored=JSON.parse(narrowDom.window.localStorage.getItem('kinship-family-v1'));
- const manual=stored.find(x=>x.id==='p5');
- assert.equal(manual.birthOrder,'5');
- assert.equal(manual.birthYear,'1965');
- assert.equal(manual.birth,'','An estimated year must not invent an exact DOB');
- console.log('✓ Manual sibling rank / approximate year persist without fabricating DOB');
-}finally { narrowDom.window.close() }
+ console.log('✓ Single family switcher, separated paternal/maternal/in-laws and optional age/yearless DOB');
+}finally{narrowDom.window.close()}
