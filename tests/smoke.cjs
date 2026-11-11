@@ -127,6 +127,11 @@ assert.equal(JSON.parse(dom.window.localStorage.getItem('shakhayein-history-v2')
 click('#menuToggle');click('[data-view="tree"]');
 openMember('Elder Ancestor');
 click('[data-delete]');
+assert(d.querySelector('#modalTitle').textContent.startsWith('Delete Elder Ancestor'),'Single-member delete confirmation appears');
+click('#cancelDeleteMember');
+assert(data().some(p=>p.name==='Elder Ancestor'),'Cancel must preserve member');
+click('[data-delete]');
+click('#confirmDeleteMember');
 assert(!data().some(p=>p.name==='Elder Ancestor'),'Single-member deletion must work');
 assert(data().length>0,'Single delete must preserve other relatives');
 console.log('✓ Search, family Bahi, single-person deletion');
