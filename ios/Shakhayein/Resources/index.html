@@ -193,6 +193,64 @@ function lifeLabel(p){
  if(isDeparted(p))return '🕊 Soul departed · '+(p.birth?writtenDate(p.birth):'Birth unknown')+' — '+(p.death?writtenDate(p.death):'Departure unknown');
  return '🌿 Living · With us';
 }
+
+function familyNeighbors(id){
+ var p=byId(id);if(!p)return[];
+ var found=[],seen=new Set();
+ function add(other,step){
+  if(!other||other.id===id||seen.has(other.id))return;
+  seen.add(other.id);found.push({id:other.id,step:step});
+ }
+ p.parents.map(byId).forEach(function(q){add(q,q.gender==='male'?'father':q.gender==='female'?'mother':'parent')});
+ people.forEach(function(q){if(q.parents.includes(id))add(q,q.gender==='male'?'son':q.gender==='female'?'daughter':'child')});
+ p.spouses.map(byId).forEach(function(q){add(q,q.gender==='male'?'husband':q.gender==='female'?'wife':'spouse')});
+ people.forEach(function(q){
+  if(q.id===id)return;
+  var shared=p.parents.some(function(pid){return q.parents.includes(pid)});
+  if(shared||p.siblingOf===q.id||q.siblingOf===id){add(q,q.gender==='male'?'brother':q.gender==='female'?'sister':'sibling')}
+ });
+ return found;
+}
+function relationshipPath(startId,targetId){
+ if(!byId(startId)||!byId(targetId))return [];
+ if(startId===targetId)return[{id:startId,step:'self'}];
+ var queue=[startId],previous={[startId]:null},steps={},found=false;
+ for(var n=0;n<queue.length&&n<4000&&!found;n++){
+  var id=queue[n],next=familyNeighbors(id);
+  for(var i=0;i<next.length;i++){var edge=next[i];
+   if(Object.prototype.hasOwnProperty.call(previous,edge.id))continue;
+   previous[edge.id]=id;steps[edge.id]=edge.step;
+   queue.push(edge.id);
+   if(edge.id===targetId){found=true;break}
+  }
+ }
+ if(!Object.prototype.hasOwnProperty.call(previous,targetId))return[];
+ var out=[],cursor=targetId;
+ while(cursor!==null){out.push({id:cursor,step:steps[cursor]||'self'});cursor=previous[cursor]}
+ return out.reverse();
+}
+function relationDescription(path){
+ if(!path.length)return 'Not connected through the relationships recorded so far.';
+ if(path.length===1)return 'This is your own profile.';
+ var names=path.slice(1).map(function(x){return x.step});
+ return 'Your '+names.join('’s ');
+}
+function updateRelationshipBanner(){
+ var banner=$('relationBanner');
+ if(!relationshipFocusId){banner.hidden=true;banner.innerHTML='';return}
+ var p=byId(relationshipFocusId),path=relationshipPath(selfId,relationshipFocusId);
+ banner.hidden=false;
+ banner.innerHTML='<strong>🔗 '+esc(p?p.name:'Relationship pathway')+'</strong><div class="muted">'+esc(relationDescription(path))+'</div>'+
+ '<button type="button" data-full-tree>← Back to complete family tree</button>';
+}
+function viewRelationship(id){
+ if(!byId(id))return;
+ relationshipFocusId=id;markSelected(id);closeModal();nav('tree');
+}
+function showFullTree(){
+ relationshipFocusId='';nav('tree');setTimeout(centerSelected,20);
+}
+
 function menu(open){
  document.body.classList.toggle('menu-open',!!open);
  $('menuToggle').setAttribute('aria-expanded',open?'true':'false');
@@ -520,7 +578,8 @@ function openSetup(){
 }
 function showProfile(id){var p=byId(id);if(!p)return;markSelected(id);var parents=p.parents.map(byId).filter(Boolean),children=people.filter(function(q){return q.parents.includes(id)}),partners=p.spouses.map(byId).filter(Boolean);
  var line=function(k,v){return v?'<div class="birthday"><span class="muted">'+esc(k)+'</span><strong>'+esc(v)+'</strong></div>':''};
- var body='<div class="notice" style="margin-bottom:13px">'+esc(lifeLabel(p))+'</div><div class="actions"><button class="btn slim primary" data-edit="'+esc(id)+'">Edit record</button><button class="btn slim" data-self="'+esc(id)+'">'+(id===selfId?'✦ This is me':'Set as me')+'</button></div><div class="divider"></div><div class="eyebrow">Branch details</div>';
+ var path=relationshipPath(selfId,id),relationshipText=id===selfId?'Your own profile':relationDescription(path);
+ var body='<div class="notice" style="margin-bottom:13px">'+esc(lifeLabel(p))+'</div><div class="familyPreview"><strong>🔗 Related to you</strong><p>'+esc(relationshipText)+'</p><button class="btn primary" data-rel-view="'+esc(id)+'">View only our relationship →</button></div><div class="actions"><button class="btn slim primary" data-edit="'+esc(id)+'">Edit record</button><button class="btn slim" data-self="'+esc(id)+'">'+(id===selfId?'✦ This is me':'Set as me')+'</button></div><div class="divider"></div><div class="eyebrow">Branch details</div>';
  body+=line('Born',p.birth?writtenDate(p.birth):'Unknown')+line('Died',p.death?writtenDate(p.death):(isDeparted(p)?'Date unknown':''))+line('Ancestral village',p.village)+line('District / State',[p.district,p.state].filter(Boolean).join(', '))+line('Gotra',p.gotra)+line('Birthplace',p.birthplace)+line('Occupation',p.occupation)+line('Education',p.education)+line('Wedding date',p.marriage)+line('Source',p.source);
  if(p.notes)body+='<h3>Life story</h3><p style="white-space:pre-wrap">'+esc(p.notes)+'</p>';
  body+='<h3>Family connections</h3><p class="muted">Parents: '+(parents.map(function(x){return esc(x.name)}).join(' & ')||'Not yet recorded')+'<br>Spouses / partners: '+(partners.map(function(x){return esc(x.name)}).join(', ')||'Not yet recorded')+'<br>Children: '+(children.map(function(x){return esc(x.name)}).join(', ')||'Not yet recorded')+'</p><div class="divider"></div><h3>Grow this branch</h3><div class="quick">'+['father','mother','brother','sister','spouse','son','daughter'].map(function(rel){return '<button class="btn slim" data-relative="'+rel+'" data-to="'+esc(id)+'">+ '+rel+'</button>'}).join('')+'</div><div class="actions"><button class="btn primary" data-children="'+esc(id)+'">👶 Add children by number</button><button class="btn slim" data-branch-history="'+esc(id)+'">+ Life event</button><button class="btn slim danger" data-delete="'+esc(id)+'">Delete this member</button></div>';
@@ -533,8 +592,8 @@ function download(name,content,type){var b=new Blob([content],{type:type||'appli
 function backup(){download('Shakhayein-Family-Archive.json',JSON.stringify({format:'shakhayein-archive-v2',version:2,people:people,history:history,selfId:selfId,settings:JSON.parse(localStorage.getItem(SETKEY)||'{}')},null,2),'application/json')}
 function ics(){var lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Shakhayein//Family Birthdays//EN'];people.forEach(function(p){var b=birthdayInfo(p);if(!b)return;var q=p.birth.split('-');lines.push('BEGIN:VEVENT','UID:'+p.id+'@shakhayein','DTSTART;VALUE=DATE:'+b.date.getFullYear()+q[1]+q[2],'RRULE:FREQ=YEARLY','SUMMARY:'+p.name.replace(/[,;\\\n]/g,' ')+' birthday','BEGIN:VALARM','TRIGGER:-P'+($('lead').value||'7')+'D','ACTION:DISPLAY','DESCRIPTION:Family birthday reminder','END:VALARM','END:VEVENT')});lines.push('END:VCALENDAR');download('Shakhayein-Family-Birthdays.ics',lines.join('\r\n'),'text/calendar')}
 function askNotification(){if(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.shakhayein){window.webkit.messageHandlers.shakhayein.postMessage({kind:'permission'});alert('When iOS asks, allow notifications for Shakhayein.')}else if('Notification'in window){Notification.requestPermission().then(function(p){alert('Notification permission: '+p+'. For reminders when the app is closed, use Calendar export.')})}else alert('For background reminders, export the birthday calendar.')}
-document.body.addEventListener('click',function(e){var t=e.target.closest('[data-view],[data-nav],[data-open],[data-relation],[data-relative],[data-edit],[data-self],[data-delete],[data-hist],[data-branch-history],[data-children],[data-jump],[data-start-tree]');if(!t)return;
- if(t.hasAttribute('data-start-tree'))openSetup();else if(t.dataset.jump)focusMember(t.dataset.jump);else if(t.dataset.view)nav(t.dataset.view);else if(t.dataset.nav)nav(t.dataset.nav);else if(t.dataset.open)showProfile(t.dataset.open);else if(t.dataset.relation){if(!byId(selfId)){openSetup();return}addForm(t.dataset.relation,selfId,null)}else if(t.dataset.relative){addForm(t.dataset.relative,t.dataset.to,null)}else if(t.dataset.edit){addForm('',null,t.dataset.edit)}else if(t.dataset.self){selfId=t.dataset.self;localStorage.setItem(SELF,selfId);save();showProfile(selfId)}else if(t.dataset.children){childCountForm(t.dataset.children)}else if(t.dataset.branchHistory){historyForm(null,t.dataset.branchHistory)}else if(t.dataset.hist){historyForm(t.dataset.hist,null)}else if(t.dataset.delete){confirmDeleteMember(t.dataset.delete)}
+document.body.addEventListener('click',function(e){var t=e.target.closest('[data-view],[data-nav],[data-open],[data-relation],[data-relative],[data-edit],[data-self],[data-delete],[data-hist],[data-branch-history],[data-children],[data-jump],[data-start-tree],[data-gen],[data-full-tree],[data-rel-view]');if(!t)return;
+ if(t.hasAttribute('data-start-tree'))openSetup();else if(t.hasAttribute('data-full-tree'))showFullTree();else if(t.dataset.relView)viewRelationship(t.dataset.relView);else if(t.hasAttribute('data-gen'))editGeneration(t.dataset.gen);else if(t.dataset.jump)focusMember(t.dataset.jump);else if(t.dataset.view)nav(t.dataset.view);else if(t.dataset.nav)nav(t.dataset.nav);else if(t.dataset.open)showProfile(t.dataset.open);else if(t.dataset.relation){if(!byId(selfId)){openSetup();return}addForm(t.dataset.relation,selfId,null)}else if(t.dataset.relative){addForm(t.dataset.relative,t.dataset.to,null)}else if(t.dataset.edit){addForm('',null,t.dataset.edit)}else if(t.dataset.self){selfId=t.dataset.self;localStorage.setItem(SELF,selfId);save();showProfile(selfId)}else if(t.dataset.children){childCountForm(t.dataset.children)}else if(t.dataset.branchHistory){historyForm(null,t.dataset.branchHistory)}else if(t.dataset.hist){historyForm(t.dataset.hist,null)}else if(t.dataset.delete){confirmDeleteMember(t.dataset.delete)}
 });
 $('topAdd').onclick=$('treeAdd').onclick=$('peopleAdd').onclick=$('otherBtn').onclick=function(){addForm('',selfId||selectedId,null)};
 $('selfBtn').onclick=function(){if(byId(selfId))showProfile(selfId);else openSetup()};
