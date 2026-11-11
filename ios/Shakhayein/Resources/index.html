@@ -347,6 +347,23 @@ body.no-effects .forestPerson{animation:none}
 .forestGeneration::after{content:"  ·  OLDEST → YOUNGEST";font-size:9px;letter-spacing:.04em;color:#709177}
 .forestHouseGen::after{content:"   •   OLDEST → YOUNGEST";font-size:9px;color:#789282}
 .chartGenerationLabel::after{content:"   →";color:#9fb49e}
+
+/* One family tree at a time. Deliberately never tile branches beside each other. */
+#tree .chartScopeBar{display:none!important}
+#tree .familyBranchPicker{position:absolute;z-index:53;left:0;right:0;top:calc(var(--chrome-height) + 64px);height:76px;display:grid;grid-template-columns:70px minmax(0,1fr);grid-template-rows:42px 24px;gap:1px 10px;align-items:center;padding:5px 13px 3px;background:#f6f9f4;border-bottom:1px solid #d8e5d9;box-shadow:0 3px 12px #142e1e16;box-sizing:border-box}
+.familyBranchPicker label{font-size:10px;font-weight:900;letter-spacing:.1em;color:#68836c}
+.familyBranchPicker select{font-size:15px;font-weight:700;color:#244c37;background:#fff;border:1px solid #cadacf;border-radius:12px;height:42px;min-height:42px;max-width:100%;padding:7px 11px}
+.familyBranchHint{grid-column:2;grid-row:2;font-size:11px;color:#77907d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tree .overviewViewport{top:calc(var(--chrome-height) + 140px)!important}
+#tree.chart-mode .treeViewport{top:calc(var(--chrome-height) + 140px)!important;height:calc(100dvh - var(--chrome-height) - 140px)!important}
+#tree.chart-mode.route-mode .treeViewport{top:calc(var(--chrome-height) + 140px)!important;height:calc(100dvh - var(--chrome-height) - 140px)!important}
+#tree .forestJumpBar{display:none!important}
+#tree .forestRail{display:block;width:max-content;padding:0 14px 16px}
+#tree .forestRail>.forestTree{margin:0}
+#tree .forestIntro{padding:18px 17px 13px}
+#tree .forestIntro h2{font-size:27px}
+#tree .forestHousehold{margin:0 14px 16px;width:max-content}
+@media(max-width:430px){#tree .familyBranchPicker{grid-template-columns:59px minmax(0,1fr);gap:2px 7px;padding:5px 10px 3px}#tree .familyBranchPicker label{font-size:9px}}
 </style></head>
 <body>
 <div class="appChrome" id="appChrome">
@@ -366,6 +383,11 @@ body.no-effects .forestPerson{animation:none}
     <button id="modeChart" class="modeButton" type="button" aria-pressed="false">⑂ Chart</button>
   </div>
   <button id="treeSearchQuick" class="treeSearchQuick" aria-label="Find family member" title="Search family" type="button">⌕ <span>Find</span></button>
+</div>
+<div class="familyBranchPicker" id="familyBranchPicker">
+  <label for="activeFamilySelect">FAMILY TREE</label>
+  <select id="activeFamilySelect" aria-label="Choose which family tree to display"></select>
+  <div id="activeFamilyHint" class="familyBranchHint"></div>
 </div>
 <div class="overviewViewport" id="overviewViewport" aria-label="Family overview"></div>
 <div class="chartScopeBar" id="chartScopeBar" aria-label="Choose family line">
@@ -431,7 +453,8 @@ body.no-effects .forestPerson{animation:none}
 var KEY='kinship-family-v1', SETKEY='kinship-settings-v1', HISTORY='shakhayein-history-v2', SELF='shakhayein-self-id';
 var $=function(id){return document.getElementById(id)}, esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
 var people=[],history=[],selfId=localStorage.getItem(SELF)||'',selectedId=localStorage.getItem('shakhayein-selected-id')||'',scale=1,lastLayout={width:500,height:500},fitMode=true,relationshipFocusId='',generationLabels={},motionEnabled=true,visualEffects=true,splashTimer=null,treeMode=localStorage.getItem('shakhayein-tree-mode')==='chart'?'chart':'overview',returnTreeMode='overview';
-var chartScope=['all','origin','inlaws','household'].includes(localStorage.getItem('shakhayein-chart-scope'))?localStorage.getItem('shakhayein-chart-scope'):'all';
+var activeFamilyId=localStorage.getItem('shakhayein-active-family')||'';
+var chartScope='all'; // legacy chart filter retained only for old backups
 if(!localStorage.getItem('shakhayein-horizontal-forest-v1')){
   treeMode='overview';localStorage.setItem('shakhayein-tree-mode','overview');
   localStorage.setItem('shakhayein-horizontal-forest-v1','yes');
