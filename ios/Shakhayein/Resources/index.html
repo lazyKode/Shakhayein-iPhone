@@ -130,6 +130,20 @@ body.no-effects .splashRoot,body.no-effects .splashBranch,body.no-effects .splas
 body.no-effects .splashProgress i{animation:none!important;transform:scaleX(1)}
 @media(prefers-reduced-motion:reduce){.splashOverlay,.splashRoot,.splashBranch,.splashTrunk,.splashTrunkHighlight,.treeLeaves,.splashGround,.treeNode,.treeLines path,.splashProgress i{animation:none!important;transition:none!important;stroke-dashoffset:0!important;opacity:1!important;transform:none!important}}
 @media(min-width:800px){:root{--chrome-safe:0px;--chrome-height:76px}.appChrome{padding:0 24px}#tree .treeViewport{top:var(--chrome-height)}}
+
+/* Kinship-based family grouping, independent of member insertion order. */
+.familyBranch{position:absolute;z-index:0;pointer-events:none;box-sizing:border-box;border:1px solid #4a876e;border-left:4px solid #83c99e;border-radius:18px;background:linear-gradient(120deg,#24573b65,#13382b42);box-shadow:inset 0 0 22px #ffffff07,0 8px 22px #001b1644;overflow:hidden}
+.familyBranch.family-origin{border-color:#7db68b;border-left-color:#9ce6a0;background:linear-gradient(115deg,#306f4c55,#163b3450)}
+.familyBranch.family-inlaws{border-color:#c4a26c;border-left-color:#e9c489;background:linear-gradient(115deg,#6c4d2945,#3f35274f)}
+.familyBranch.family-household{border-color:#89b7d0;border-left-color:#90d4df;background:linear-gradient(115deg,#27606951,#153b4352)}
+.familyBranch.family-extended{border-color:#9a87ba;border-left-color:#baa1e3;background:linear-gradient(115deg,#51446948,#2c304347)}
+.familyBranchTitle{position:absolute;left:11px;top:10px;font-family:Georgia,serif;font-size:17px;font-weight:700;color:#f3e3ba;line-height:1.2;text-shadow:0 1px 6px #061c18}
+.familyBranchSubtitle{position:absolute;left:11px;top:31px;color:#c7dcca;font-size:9px;letter-spacing:.13em;font-weight:700}
+.family-inlaws .familyBranchSubtitle{color:#edcf9d}
+.family-household .familyBranchSubtitle{color:#a9e1e2}
+.treeLines{z-index:1}.generationLabel{z-index:3}.treeNode{z-index:2}
+.treeNode.selected{z-index:5}
+@media(max-width:600px){.treeNode{background:#163f37}.familyBranch{border-radius:16px}}
 </style></head>
 <body>
 <div class="appChrome" id="appChrome">
@@ -507,6 +521,63 @@ function render(){var g=generations(),bs=birthdays(),number=Math.max.apply(null,
  $('historyEntries').innerHTML=history.length?history.slice().sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''))}).map(function(h){return '<div class="historyItem"><div class="muted">'+esc(h.date||'Undated')+'</div><strong>'+esc(h.title)+'</strong><div style="margin-top:6px;white-space:pre-wrap">'+esc(h.story||'')+'</div><div class="footerInfo">Family member: '+esc(byId(h.personId)?.name||'Family-wide')+(h.source?' · Source: '+esc(h.source):'')+'</div><button class="btn slim" data-hist="'+esc(h.id)+'">Edit entry</button></div>'}).join(''):'<div class="empty">Begin your family chronicle: the ancestral village, your oldest known ancestor, migrations, marriages, family stories and memories.</div>';
  renderTree();if(fitMode&&document.querySelector('#tree.view.active'))setTimeout(centerTree,0)
 }
+
+function groupFamilyBranches(row,gen,level){
+ // A "family" here means connected same-generation relatives, NOT everybody who is
+ // indirectly linked through a later marriage. This prevents in-laws merging into
+ // the paternal family or siblings getting placed after the in-laws.
+ var ids=new Set(row.map(function(p){return p.id})),root={};
+ row.forEach(function(p){root[p.id]=p.id});
+ function find(id){while(root[id]!==id){root[id]=root[root[id]];id=root[id]}return id}
+ function join(a,b){if(ids.has(a)&&ids.has(b)){var aa=find(a),bb=find(b);if(aa!==bb)root[bb]=aa}}
+ row.forEach(function(p){
+  p.spouses.forEach(function(id){join(p.id,id)});
+  if(p.siblingOf)join(p.id,p.siblingOf);
+ });
+ // Include reciprocal sibling references and siblings who share either parent.
+ for(var i=0;i<row.length;i++)for(var j=i+1;j<row.length;j++){
+  var a=row[i],b=row[j];
+  if(a.siblingOf===b.id||b.siblingOf===a.id||a.parents.some(function(id){return b.parents.includes(id)}))join(a.id,b.id);
+ }
+ // Two known parents of a child belong to the same parental household even if
+ // the user has not explicitly marked them as spouses.
+ people.forEach(function(child){if(child.parents.length>=2)join(child.parents[0],child.parents[1])});
+ var clustered={};
+ row.forEach(function(p){var id=find(p.id);(clustered[id]||(clustered[id]=[])).push(p)});
+ var self=byId(selfId),spouseIds=self?self.spouses:[],spouseParents=new Set();
+ spouseIds.map(byId).filter(Boolean).forEach(function(p){p.parents.forEach(function(id){spouseParents.add(id)})});
+ var groups=Object.keys(clustered).map(function(key){
+  var members=clustered[key],memberIds=new Set(members.map(function(p){return p.id}));
+  var isMine=!!(self&&self.parents.some(function(id){return memberIds.has(id)}));
+  var isPartner=!!(self&&Array.from(spouseParents).some(function(id){return memberIds.has(id)}));
+  var isHouse=!!(self&&memberIds.has(self.id));
+  var type=isMine?'origin':isPartner?'inlaws':isHouse?'household':'extended';
+  var priority=type==='origin'?0:type==='inlaws'?1:type==='household'?2:3;
+  var surnameCounts={};
+  members.forEach(function(p){var words=p.name.trim().split(/\s+/),last=words[words.length-1]||'';if(last.length>=2)surnameCounts[last]=(surnameCounts[last]||0)+1});
+  var surname=Object.keys(surnameCounts).sort(function(a,b){return surnameCounts[b]-surnameCounts[a]})[0]||'';
+  var title=surname?surname+' Family':members[0].name+' Branch';
+  var subtitle=type==='origin'?'YOUR PARENTS & RELATIVES':type==='inlaws'?'SPOUSE’S PARENTAL FAMILY':type==='household'?'YOUR HOUSEHOLD':'EXTENDED FAMILY BRANCH';
+  return {id:key,people:members,type:type,priority:priority,title:title,subtitle:subtitle,first:Math.min.apply(null,members.map(function(p){return row.indexOf(p)}))};
+ });
+ groups.sort(function(a,b){return a.priority-b.priority||a.first-b.first});
+ return groups;
+}
+function areCoParents(a,b){
+ return people.some(function(child){return child.parents.includes(a.id)&&child.parents.includes(b.id)});
+}
+function familyUnits(group){
+ var ordered=[],used=new Set(),members=group.people;
+ members.forEach(function(p){
+  if(used.has(p.id))return;
+  var partner=members.find(function(q){return q.id!==p.id&&!used.has(q.id)&&(p.spouses.includes(q.id)||q.spouses.includes(p.id)||areCoParents(p,q))});
+  var unit=partner?[p,partner]:[p];
+  unit.forEach(function(q){used.add(q.id)});
+  ordered.push(unit);
+ });
+ return ordered;
+}
+
 function renderTree(){
  var world=$('treeWorld'),outer=$('treeViewport');
  if(!people.length){
@@ -540,37 +611,48 @@ function renderTree(){
  }
  var maxCols=Math.max.apply(null,Object.keys(groups).map(function(k){return groups[k].length}).concat([1]));
  var mobile=(outer.clientWidth||window.innerWidth||1024)<600;
- var cellW=mobile?170:176,margin=mobile?18:45,marginY=mobile?82:100,rowHeight=mobile?166:180,nodeWidth=160,nodeHeight=112;
- var shownCols=mobile?Math.min(maxCols,2):maxCols;
- var width=Math.max(mobile?360:350,shownCols*cellW+margin*2);
- var firstBandY={},totalHeight=marginY;
+ var cellW=mobile?170:176,margin=mobile?18:45,marginY=mobile?75:100,rowHeight=mobile?154:180,nodeWidth=160,nodeHeight=112;
+ var width=Math.max(mobile?380:350,(mobile?2:maxCols)*cellW+margin*2);
+ var firstBandY={},totalHeight=marginY,branchPanels='',nodeBranches={};
  for(var l=0;l<=levels;l++){
   var peopleAtLevel=groups[l]||[];
-  firstBandY[l]=totalHeight;
+  firstBandY[l]=totalHeight+35;
+  if(!peopleAtLevel.length)continue;
+  var branches=groupFamilyBranches(peopleAtLevel,gen,l);
   if(!mobile){
-   var off=(width-peopleAtLevel.length*cellW)/2;
-   peopleAtLevel.forEach(function(p,i){nodes[p.id]={x:off+i*cellW+7,y:marginY+l*rowHeight,p:p}});
-   totalHeight=marginY+(l+1)*rowHeight;
+   // Desktop: display each family as a separate horizontal grouping.
+   var cursor=margin,totalW=margin*2;
+   branches.forEach(function(branch){totalW+=branch.people.length*cellW+35});
+   width=Math.max(width,totalW);
+   branches.forEach(function(branch){
+    var startX=cursor,groupWidth=branch.people.length*cellW+25;
+    branch.people.forEach(function(p,i){nodes[p.id]={x:startX+12+i*cellW,y:totalHeight+70,p:p};nodeBranches[p.id]=branch.type});
+    branchPanels+='<div class="familyBranch family-'+branch.type+'" data-branch="'+esc(branch.id)+'" style="left:'+startX+'px;top:'+(totalHeight+38)+'px;width:'+groupWidth+'px;height:165px"><div class="familyBranchTitle">'+esc(branch.title)+'</div><div class="familyBranchSubtitle">'+esc(branch.subtitle)+'</div></div>';
+    cursor+=groupWidth+10;
+   });
+   totalHeight+=242;
    continue;
   }
-  // Two-column, vertical couple lanes on iPhone: a spouse is never split between lines.
-  var bands=[],line=[],seenMobile=new Set();
-  peopleAtLevel.forEach(function(p){
-   if(seenMobile.has(p.id))return;
-   var partner=peopleAtLevel.find(function(q){return p.spouses.includes(q.id)&&!seenMobile.has(q.id)&&p.id!==q.id});
-   var unit=partner?[p,partner]:[p];
-   if(line.length+unit.length>2){bands.push(line);line=[]}
-   unit.forEach(function(q){line.push(q);seenMobile.add(q.id)});
+  totalHeight+=39; // generation heading
+  branches.forEach(function(branch,branchIndex){
+   var units=familyUnits(branch),bands=[],line=[];
+   units.forEach(function(unit){
+    if(line.length+unit.length>2){bands.push(line);line=[]}
+    unit.forEach(function(p){line.push(p)});
+   });
+   if(line.length)bands.push(line);
+   var groupY=totalHeight,header=52;
+   var groupHeight=header+bands.length*rowHeight-11;
+   branchPanels+='<div class="familyBranch family-'+branch.type+'" data-branch="'+esc(branch.id)+'" style="left:8px;top:'+groupY+'px;width:'+(width-16)+'px;height:'+groupHeight+'px"><div class="familyBranchTitle">'+esc(branch.title)+'</div><div class="familyBranchSubtitle">'+esc(branch.subtitle)+'</div></div>';
+   bands.forEach(function(band,index){
+    var off=(width-band.length*cellW)/2;
+    band.forEach(function(p,i){nodes[p.id]={x:off+i*cellW+5,y:groupY+header+index*rowHeight,p:p};nodeBranches[p.id]=branch.type});
+   });
+   totalHeight+=groupHeight+18; // independent groups stay visibly separated
   });
-  if(line.length)bands.push(line);
-  if(!bands.length)bands.push([]);
-  bands.forEach(function(band,bi){
-   var off=(width-band.length*cellW)/2;
-   band.forEach(function(p,i){nodes[p.id]={x:off+i*cellW+5,y:totalHeight+bi*rowHeight,p:p}});
-  });
-  totalHeight+=bands.length*rowHeight+23;
+  totalHeight+=21;
  }
- var height=Math.max(mobile?380:320,totalHeight+45);
+ var height=Math.max(mobile?390:320,totalHeight+28);
  var svg='<svg class="treeLines" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'">';
  // Marriage/partnership lines connect the two actual partners, regardless of insertion order.
  people.forEach(function(p){if(!nodes[p.id])return;
@@ -646,7 +728,7 @@ function renderTree(){
   return '<button class="treeNode'+(isSelf?' self':'')+(p.id===selectedId?' selected':'')+'" type="button" data-open="'+esc(id)+'" style="left:'+n.x+'px;top:'+n.y+'px"><div class="name">'+esc(isSelf?'✦ '+p.name:p.name)+'</div>'+
    '<div class="meta">'+esc(summary)+'</div><div class="life'+(isDeparted(p)?' departed':'')+'">'+esc(lifeLabel(p))+'</div><div class="nodeActions">Tap to view / edit →</div></button>';
  }).join('');
- world.style.width=width+'px';world.style.height=height+'px';world.innerHTML=svg+labels+cards;
+ world.style.width=width+'px';world.style.height=height+'px';world.innerHTML=branchPanels+svg+labels+cards;
  lastLayout={width:width,height:height};updatePanSize();updateSelectedChip();updateRelationshipBanner();
 }
 function updatePanSize(){
