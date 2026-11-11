@@ -282,6 +282,58 @@ body.no-effects .forestPerson{animation:none}
 .chartRelationStep{position:absolute;z-index:3;font-size:11px;background:#455e45;color:#f7dfab;border-radius:15px;padding:4px 7px;text-transform:capitalize}
 .chartPathHeading{position:absolute;left:28px;top:60px;font-family:Georgia,serif;font-size:22px;color:#f1d7ac}
 .chartForestZone+.treeLines{z-index:1}
+
+/* Pedigree chart: unobstructed, readable generation lanes and independently
+   colored ancestry regions. Matches the family records, not insertion order. */
+#tree.chart-mode .treeViewport{background:#f7f8f4!important;background-image:radial-gradient(#d9e2d8 0.8px,transparent 0.8px)!important;background-size:23px 23px!important}
+.chartScopeBar{display:none;position:absolute;z-index:49;top:calc(var(--chrome-height) + 64px);height:57px;left:0;right:0;align-items:center;gap:6px;overflow-x:auto;white-space:nowrap;padding:7px 12px;background:linear-gradient(#fffaf4f7,#f6f7f2f2);box-shadow:0 2px 6px #1e382310;border-bottom:1px solid #e0e7dd;scrollbar-width:none}
+#tree.chart-mode .chartScopeBar{display:flex}
+.chartScopeBar .scopeTitle{color:#849689;font-size:10px;font-weight:850;letter-spacing:.1em;margin-right:3px}
+.chartScopeBar button{flex:0 0 auto;min-height:36px;padding:7px 12px;border:1px solid #d9e6da;background:#fff;color:#4d6a56;border-radius:20px;font-size:12px;font-weight:750}
+.chartScopeBar button.active{border-color:#34765a;background:#24654b;color:#fff}
+#tree.chart-mode .treeViewport{top:calc(var(--chrome-height) + 121px)!important;height:calc(100dvh - var(--chrome-height) - 121px)!important}
+#tree.chart-mode .zoomDock{border:1px solid #c9ddcf;background:#fffefafa;box-shadow:0 10px 28px #1e3c2830}
+#tree.chart-mode .zoomDock button{color:#315943;min-height:39px;min-width:35px}
+#tree.chart-mode .zoomDock button:active{background:#e5efe4}
+#tree.chart-mode #zoomLevel{color:#315d46}
+#tree.chart-mode .selectedChip{background:#fffef5;color:#356049;border:1px solid #c8d7b9;box-shadow:0 7px 15px #233a3126}
+.chartCanvasHeader{position:absolute;left:22px;top:23px;min-width:250px;display:flex;gap:8px;align-items:center;color:#728c73;font-size:11px;letter-spacing:.15em;font-weight:850;text-transform:uppercase}
+.chartCanvasHeader .dot{height:7px;width:7px;background:#5a9c76;border-radius:50%}
+.chartGuide{position:absolute;height:1px;background:#dee8df;left:0;right:0;z-index:0;pointer-events:none}
+.chartGenerationLabel{position:absolute;z-index:4;left:14px;width:124px;max-width:124px;border:1px solid #d4e2d4;border-radius:9px;padding:7px 9px;background:#fff;color:#52765f;letter-spacing:.03em;font-size:11px;font-weight:850;text-align:left;white-space:normal}
+.chartLane{position:absolute;box-sizing:border-box;z-index:0;pointer-events:none;border-left:1px solid #deeadc;border-right:1px solid #deeadc;background:linear-gradient(180deg,#f4f8f1c8,#ffffff45)}
+.chartLane.chartLane-origin{background:linear-gradient(180deg,#eaf4ec77,#ffffff11);border-color:#cae1cf}
+.chartLane.chartLane-inlaws{background:linear-gradient(180deg,#fff4e877,#ffffff11);border-color:#ead9c6}
+.chartLane.chartLane-household{background:linear-gradient(180deg,#e9f3f477,#ffffff11);border-color:#c7dee0}
+.chartLane.chartLane-extended{background:linear-gradient(180deg,#f0edf477,#ffffff11);border-color:#ddd6ea}
+.chartLaneHeader{position:absolute;top:57px;left:12px;right:12px;display:flex;gap:8px;align-items:center}
+.chartLaneMark{height:31px;width:31px;display:grid;place-items:center;border-radius:10px;font-size:19px;background:#e3f0e6;color:#3d8761}
+.chartLane-inlaws .chartLaneMark{background:#f8ead7;color:#aa8054}
+.chartLane-household .chartLaneMark{background:#e5f0f2;color:#4c8997}
+.chartLaneText strong{display:block;color:#254535;font:19px Georgia,serif;line-height:1.1;max-width:210px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.chartLaneText span{display:block;color:#82928b;font-size:9px;font-weight:850;letter-spacing:.12em;margin-top:3px}
+.chartLaneCount{margin-left:auto;font-size:12px;font-weight:750;color:#809484;border:1px solid #d6e6da;border-radius:20px;padding:5px 8px;background:#ffffffc9}
+#tree.chart-mode .treeNode.genePerson{box-sizing:border-box;width:180px;min-height:128px;height:128px;background:#fff;border:1px solid #d7e3d9;border-radius:16px;color:#22372b;box-shadow:0 5px 16px #233c291b;padding:10px 11px;text-align:left;display:flex;align-items:flex-start;gap:10px;transition:border-color .15s,box-shadow .15s,transform .15s}
+#tree.chart-mode .treeNode.genePerson:active{transform:scale(.98)}
+#tree.chart-mode .treeNode.genePerson.self{border:2px solid #b79a54;background:#fffbee}
+#tree.chart-mode .treeNode.genePerson.selected{outline:none;border:2px solid #c39941;box-shadow:0 0 0 4px #e5cb8555,0 6px 20px #7a793933}
+.geneAvatar{flex:0 0 37px;height:37px;width:37px;border-radius:50%;background:#e3eee3;border:1px solid #bed7c5;display:grid;place-items:center;color:#357b56;font-weight:850;font-size:13px}
+.genePersonMain{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1}
+#tree.chart-mode .treeNode.genePerson .name{font-size:13px;color:#243f30;white-space:normal;line-height:1.25;overflow:hidden;max-height:34px;word-break:break-word}
+#tree.chart-mode .treeNode.genePerson .meta{font-size:10px;color:#7d907f;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tree.chart-mode .treeNode.genePerson .life{font-size:10px;color:#528462;margin:0;line-height:1.2;max-height:30px;overflow:hidden}
+#tree.chart-mode .treeNode.genePerson .life.departed{color:#aa8974}
+#tree.chart-mode .treeNode.genePerson .nodeActions{font-size:10px;color:#8a9a8c;margin:0;overflow:hidden;text-overflow:ellipsis}
+.geneRelationshipIcon{position:absolute;z-index:3;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#fffdf6;border:1px solid #e1cda3;color:#bb9567;font-size:13px;pointer-events:none}
+.geneConnectors{position:absolute;inset:0;z-index:1;pointer-events:none}
+.geneConnectors .geneParentLink{stroke:#7ca98b;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.geneConnectors .geneParentLink.inlaws{stroke:#c9aa7f}
+.geneConnectors .geneMarriageLink{stroke:#c8a86e;stroke-width:2.3;stroke-dasharray:5 4;fill:none;stroke-linecap:round}
+.geneConnectors .geneSiblingLink{stroke:#b2bfc0;stroke-width:1.8;stroke-dasharray:5 4;fill:none}
+.geneRelationshipLabel{position:absolute;background:#fdf7e9;color:#856e46;border:1px solid #e9d9bb;border-radius:12px;padding:5px 7px;font-size:10px;font-weight:750;z-index:3;text-align:center;pointer-events:none}
+#tree.chart-mode .chartPathHeading{color:#436c55}
+#tree.chart-mode .chartRelationStep{background:#eee8d8;color:#856b3a}
+@media(max-width:430px){#tree.chart-mode .zoomDock{right:7px;gap:0;padding:4px}#tree.chart-mode .zoomDock button{min-width:32px}}
 </style></head>
 <body>
 <div class="appChrome" id="appChrome">
@@ -303,7 +355,14 @@ body.no-effects .forestPerson{animation:none}
   <button id="treeSearchQuick" class="treeSearchQuick" aria-label="Find family member" title="Search family" type="button">⌕ <span>Find</span></button>
 </div>
 <div class="overviewViewport" id="overviewViewport" aria-label="Family overview"></div>
-<div class="treeViewport" id="treeViewport"><div class="treePan" id="treePan"><div class="treeWorld" id="treeWorld"></div></div></div><div class="zoomDock" aria-label="Family tree zoom controls"><button id="zoomDownFloat" aria-label="Zoom out">−</button><button id="zoomFitFloat" aria-label="Fit entire tree">Fit</button><span id="zoomLevel" aria-live="polite">100%</span><button id="zoomUpFloat" aria-label="Zoom in">+</button></div><div id="selectedChip" class="selectedChip" aria-live="polite"></div><div id="relationBanner" class="relationBanner" hidden></div><p class="footerInfo treeFooter">Gold border marks your self profile. Golden connectors show partnerships; green branches show parent-child relationships. Scroll horizontally to see extended generations.</p></section>
+<div class="chartScopeBar" id="chartScopeBar" aria-label="Choose family line">
+ <span class="scopeTitle">VIEW</span>
+ <button type="button" data-chart-scope="all">Both roots</button>
+ <button type="button" data-chart-scope="origin">My side</button>
+ <button type="button" data-chart-scope="inlaws">Partner's side</button>
+ <button type="button" data-chart-scope="household">Our home</button>
+</div>
+<div class="treeViewport" id="treeViewport"><div class="treePan" id="treePan"><div class="treeWorld" id="treeWorld"></div></div></div><div class="zoomDock" aria-label="Family tree zoom controls"><button id="zoomDownFloat" aria-label="Zoom out">−</button><button id="zoomFitFloat" aria-label="Fit entire tree">Fit</button><button id="zoomCenterFloat" aria-label="Center on selected person">Me</button><span id="zoomLevel" aria-live="polite">100%</span><button id="zoomUpFloat" aria-label="Zoom in">+</button></div><div id="selectedChip" class="selectedChip" aria-live="polite"></div><div id="relationBanner" class="relationBanner" hidden></div><p class="footerInfo treeFooter">Gold border marks your self profile. Golden connectors show partnerships; green branches show parent-child relationships. Scroll horizontally to see extended generations.</p></section>
 <section id="people" class="view"><div class="intro"><div><div class="eyebrow">Family directory</div><h1>All family members</h1></div><button class="btn primary" id="peopleAdd">+ Add person</button></div><input aria-label="Search family" id="search" class="search" placeholder="Search by name, village, district or gotra"><div class="list" id="peopleList"></div></section>
 <section id="history" class="view"><div class="intro"><div><div class="eyebrow">परिवार बही · Vanshavali</div><h1>Family history register</h1></div><button class="btn primary" id="newHistory">+ Add an entry</button></div><div class="panel historyBook"><h2>Our family Bahi</h2><p class="muted">Inspired by traditional Haridwar family registers. Record origins, ancestral villages, significant journeys, marriages, memories, and the sources of each story. All branches and all family members belong here.</p><div class="notice">This is your private family record, not a copy of an official Haridwar priest's register. Mark uncertain information as unverified and preserve your sources.</div><div id="historyEntries"></div></div></section>
 <section id="birthdays" class="view"><div class="intro"><div><div class="eyebrow">Celebrate together</div><h1>Family birthdays</h1></div><button class="btn" id="exportCalendar">↥ Calendar</button></div><div class="panel"><div id="birthdayList"></div></div></section>
