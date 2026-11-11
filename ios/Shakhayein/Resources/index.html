@@ -694,6 +694,125 @@ function familyOverviewCard(p){
  '<span class="personDetail">'+esc(birth)+'</span>'+
  '<span class="personLifeTag">'+(life?'🕊 In memory':'● Living')+'</span></span></button>';
 }
+
+/* Family Forest v5: parental bloodlines stay independent, marriage joins only
+   the household. All members at one generation occupy one unwrapped row. */
+function familyForestModel(){
+ var gen=generations(),me=byId(selfId)||people[0],partners=me?me.spouses.map(byId).filter(Boolean):[],blocked=new Set();
+ if(me)blocked.add(me.id);
+ partners.forEach(function(p){blocked.add(p.id)});
+ var household=new Set(blocked),q=Array.from(blocked);
+ for(var i=0;i<q.length;i++){
+  var who=q[i];
+  people.forEach(function(p){
+   if(!p.parents.includes(who)||household.has(p.id))return;
+   household.add(p.id);q.push(p.id);
+  });
+  if(who!==me?.id&&!partners.some(function(p){return p.id===who})){
+   var current=byId(who);
+   if(current)current.spouses.forEach(function(id){if(!household.has(id)&&byId(id)){household.add(id);q.push(id)}});
+  }
+ }
+ household.forEach(function(id){blocked.add(id)});
+ function bloodNeighbors(p){
+  var ids=p.parents.slice();
+  people.forEach(function(other){
+   if(other.parents.includes(p.id)||other.siblingOf===p.id||p.siblingOf===other.id||
+      (other.id!==p.id&&p.parents.some(function(id){return other.parents.includes(id)})))ids.push(other.id);
+  });
+  if(p.siblingOf)ids.push(p.siblingOf);
+  return ids;
+ }
+ function gather(seeds,used){
+  var ids=new Set(),queue=seeds.slice();
+  for(var j=0;j<queue.length&&j<4000;j++){
+   var id=queue[j];
+   if(ids.has(id)||blocked.has(id)||used.has(id)||!byId(id))continue;
+   ids.add(id);
+   bloodNeighbors(byId(id)).forEach(function(x){if(!ids.has(x))queue.push(x)});
+  }
+  return ids;
+ }
+ var assigned=new Set(household),branches=[];
+ function surname(peopleList){
+  var lastWords={};
+  peopleList.forEach(function(p){var parts=p.name.trim().split(/\s+/),word=parts[parts.length-1];if(word&&word.length>=2)lastWords[word]=(lastWords[word]||0)+1});
+  return Object.keys(lastWords).sort(function(a,b){return lastWords[b]-lastWords[a]})[0]||'Family';
+ }
+ function addBranch(seeds,type,anchor,index){
+  var ids=gather(seeds,assigned);
+  if(!ids.size)return;
+  ids.forEach(function(id){assigned.add(id)});
+  var members=people.filter(function(p){return ids.has(p.id)});
+  var origin=seeds.map(byId).filter(Boolean);
+  var branchName=surname(origin.length?origin:members);
+  branches.push({id:'forest-'+type+'-'+index,type:type,members:members,anchor:anchor,
+    title:branchName+' Family',
+    subtitle:type==='origin'?'Your ancestral tree':type==='inlaws'?'Spouse’s ancestral tree':'Extended family tree'});
+ }
+ if(me){
+  addBranch(me.parents,'origin',me,0);
+  // Multiple spouses get distinct independent ancestral trees.
+  partners.forEach(function(partner,i){addBranch(partner.parents,'inlaws',partner,i)});
+ }
+ var leftovers=people.filter(function(p){return !assigned.has(p.id)});
+ while(leftovers.length){
+  addBranch([leftovers[0].id],'extended',null,branches.length);
+  leftovers=people.filter(function(p){return !assigned.has(p.id)});
+ }
+ return {gen:gen,me:me,partners:partners,household:people.filter(function(p){return household.has(p.id)}),branches:branches};
+}
+function forestRowMembers(members,gen,level,reference){
+ var row=members.filter(function(p){return gen[p.id]===level});
+ var preferred=reference?[reference.id].concat(reference.parents||[]):[];
+ row.sort(function(a,b){
+  var ai=preferred.indexOf(a.id),bi=preferred.indexOf(b.id);
+  if(ai>=0&&bi<0)return -1;
+  if(bi>=0&&ai<0)return 1;
+  return (a.name||'').localeCompare(b.name||'');
+ });
+ var result=[],seen=new Set();
+ row.forEach(function(p){
+  if(seen.has(p.id))return;
+  result.push(p);seen.add(p.id);
+  var spouse=row.find(function(q){return q.id!==p.id&&!seen.has(q.id)&&(p.spouses.includes(q.id)||q.spouses.includes(p.id)||areCoParents(p,q))});
+  if(spouse){result.push(spouse);seen.add(spouse.id)}
+ });
+ return result;
+}
+function forestPersonCard(p,mode){
+ var name=p.name.trim()||'Unnamed member',
+     birth=p.birth?new Date(p.birth+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'Birth date unknown',
+     initials=name.split(/\s+/).slice(0,2).map(function(n){return n[0]||''}).join('').toUpperCase(),
+     role=modeLabelForPerson(p),
+     deceased=isDeparted(p);
+ return '<button type="button" class="forestPerson'+(p.id===selectedId?' chosen':'')+(deceased?' departed':'')+'" data-open="'+esc(p.id)+'" aria-label="'+esc(name)+'">'+
+  '<span class="forestPersonPhoto">'+esc(initials)+'</span><span class="forestPersonInfo"><strong>'+esc(name)+'</strong>'+
+  '<small>'+esc(role)+'</small><span>'+esc(birth)+'</span><em>'+(deceased?'🕊 Soul departed':'● Living')+'</em></span></button>';
+}
+function makeBranchGeometry(members,gen,ref,opts){
+ var levels=Object.keys(gen).length?Math.max.apply(null,members.map(function(p){return gen[p.id]}).concat([0])):0;
+ var min=Math.min.apply(null,members.map(function(p){return gen[p.id]}).concat([0]));
+ var anchorLevel=ref?gen[ref.id]:null;
+ var max=anchorLevel!=null?Math.max(levels,anchorLevel):levels;
+ var rows={},widest=1;
+ for(var lev=min;lev<=max;lev++){
+  rows[lev]=forestRowMembers(members,gen,lev,ref);
+  widest=Math.max(widest,rows[lev].length);
+ }
+ var cw=opts?.cardWidth||150,gap=opts?.gap||10,
+     boardWidth=Math.max(opts?.minWidth||345,widest*(cw+gap)+30),
+     top=opts?.top||82,rowH=opts?.rowH||174,
+     maxDisplay=Math.max(0,max-min),height=top+(maxDisplay+1)*rowH+30;
+ var coords={};
+ Object.keys(rows).forEach(function(key){
+  var lev=Number(key),row=rows[lev],rowWidth=row.length*cw+Math.max(0,row.length-1)*gap,
+      x0=(boardWidth-rowWidth)/2,y=top+(lev-min)*rowH;
+  row.forEach(function(p,i){coords[p.id]={x:x0+i*(cw+gap),y:y,p:p,level:lev}});
+ });
+ return {coords:coords,rows:rows,min:min,max:max,width:boardWidth,height:height,cw:cw,top:top,rowH:rowH,anchorLevel:anchorLevel};
+}
+
 function renderOverview(){
  var out=$('overviewViewport');
  if(!out)return;
