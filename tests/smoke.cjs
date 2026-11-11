@@ -339,6 +339,7 @@ try{
  assert(u.y>=py&&u.y<py+ph,'Satish must be inside Deavinder’s family group');
  assert(gy>u.y,'In-law panel must start after Satish, not before');
  assert(box('Satish Sharma').el.textContent.includes('Soul departed'),'Uncle life status preserved');
+ assert(box('Satish Sharma').el.textContent.includes('Brother of Deavinder'),'Satish card must explicitly identify his relationship to Deavinder');
  assert.equal(nd.querySelectorAll('.generationLabel').length,2,'Three family groups must remain two generations');
 
  assert(nd.querySelector('#appChrome #menuToggle'),'The menu remains in a distinct top chrome bar');
