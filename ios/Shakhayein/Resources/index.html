@@ -682,6 +682,8 @@ function menuSearch(){
 }
 function focusMember(id){
  if(!byId(id))return;
+ var group=familyForPerson(id);
+ if(group){activeFamilyId=group;localStorage.setItem('shakhayein-active-family',group)}
  menu(false);nav('tree');markSelected(id);
  setTimeout(function(){
   if(treeMode==='overview'){
@@ -1170,33 +1172,78 @@ function jumpForestBranch(id){
  if(typeof pane.scrollTo==='function')try{pane.scrollTo({left:targetX,behavior:motionEnabled?'smooth':'auto'})}catch(e){pane.scrollLeft=targetX}
  else pane.scrollLeft=targetX;
 }
+function familyChoices(model){
+ var opts=model.branches.map(function(branch){
+  var label=branch.type==='origin'?"Father's side":branch.type==='maternal'?"Mother's side":
+    branch.type==='inlaws'?"Partner's side":"Extended family";
+  return {id:branch.id,label:label+' · '+branch.title,branch:branch};
+ });
+ if(model.household.length)opts.push({id:'gene-household',label:'Our household · Joined through marriage',branch:null});
+ return opts;
+}
+function currentFamilyChoice(model){
+ var choices=familyChoices(model),existing=choices.find(function(x){return x.id===activeFamilyId});
+ if(existing)return existing;
+ var first=choices.find(function(x){return x.branch&&x.branch.type==='origin'})||
+   choices.find(function(x){return x.branch&&x.branch.type==='maternal'})||
+   choices.find(function(x){return x.id==='gene-household'})||choices[0]||null;
+ activeFamilyId=first?first.id:'';
+ if(activeFamilyId)localStorage.setItem('shakhayein-active-family',activeFamilyId);
+ return first;
+}
+function renderFamilyPicker(model){
+ var select=$('activeFamilySelect'),choice=currentFamilyChoice(model),choices=familyChoices(model);
+ if(!select)return;
+ select.innerHTML=choices.map(function(x){return '<option value="'+esc(x.id)+'"'+(choice&&choice.id===x.id?' selected':'')+'>'+esc(x.label)+'</option>'}).join('');
+ select.disabled=!choices.length;
+ var label=choice&&choice.branch?choice.branch.members.length+' relatives · Only this tree is displayed':
+  choice?'Your household and descendants':'Start by adding yourself';
+ $('activeFamilyHint').textContent=label;
+}
+function chooseFamily(id){
+ var model=familyForestModel(),exists=familyChoices(model).some(function(x){return x.id===id});
+ if(!exists)return;
+ activeFamilyId=id;localStorage.setItem('shakhayein-active-family',id);
+ relationshipFocusId='';fitMode=false;
+ renderTree();
+ if(treeMode==='chart'){
+  scale=(window.innerWidth||390)<600?.93:1;updatePanSize();
+  $('treeViewport').scrollLeft=0;$('treeViewport').scrollTop=0;
+ }else{
+  $('overviewViewport').scrollLeft=0;$('overviewViewport').scrollTop=0;
+ }
+}
+function familyForPerson(id){
+ var model=familyForestModel();
+ if(model.household.some(function(p){return p.id===id}))return 'gene-household';
+ var b=model.branches.find(function(x){return x.members.some(function(p){return p.id===id})});
+ return b?b.id:'';
+}
+
 function renderOverview(){
  var out=$('overviewViewport');if(!out)return;
  if(!people.length){
   out.innerHTML='<div class="overviewEmpty"><div class="emptyTree">🌳</div><h2>Every family has a story.</h2><p>Start with your name, then add parents, siblings, and everyone you want to remember.</p><button type="button" data-start-tree>＋ Begin my family tree</button></div>';return;
  }
- var model=familyForestModel(),gen=model.gen,
-     rail=model.branches.map(function(branch){return renderForestBranch(branch,model)}).join(''),
-     household=model.household.slice().sort(function(a,b){return (gen[a.id]||0)-(gen[b.id]||0)||a.name.localeCompare(b.name)}),
-     levels=Array.from(new Set(household.map(function(p){return gen[p.id]||0}))).sort(function(a,b){return a-b});
- var genLabels=levels.map(function(lev){
-  var row=forestRowMembers(household,gen,lev,model.me);
-  var partners=model.partners.map(function(p){return p.id});
-  return '<div class="forestHouseRow" data-overview-generation="'+lev+'"><button class="forestHouseGen" type="button" data-gen="'+esc(generationKey(lev,gen))+'">'+esc(labelForGeneration(lev,gen))+' ✎</button>'+
-    '<div class="forestHousePeople">'+row.map(function(p,i){
-       var bridge=partners.includes(p.id)&&i>0?'<span class="forestMarriageHeart" aria-label="Connected by marriage">♥</span>':'';
-       return bridge+forestPersonCard(p);
-     }).join('')+'</div></div>';
- }).join('');
- var jump=model.branches.map(function(b,i){return '<button class="forestJump" data-forest-jump="'+esc(b.id)+'">'+(b.type==='origin'?'🌿':b.type==='maternal'?'🌺':b.type==='inlaws'?'🌸':'🌳')+' '+esc(b.title)+'</button>'}).join('');
- var heading=model.branches.length>1?'Our family roots, connected.':'Every branch tells a story.';
- var intro='<div class="forestIntro"><div><span class="forestKicker">SHAKHAYEIN · YOUR FAMILY LEGACY</span><h2>'+esc(heading)+'</h2>'+
-   '<p>Each ancestral family has its own tree. Relatives from the same generation stay on one horizontal line. Swipe sideways to see other branches.</p></div><div class="forestCount">'+people.length+'</div></div>';
- out.innerHTML=intro+
-  '<div class="forestJumpBar" aria-label="Switch family branch">'+jump+'</div>'+
-  '<div class="forestRail" id="forestRail">'+rail+'</div>'+
-  '<section class="forestHousehold" data-forest-family="household"><div class="forestHouseTitle"><span>♡</span><div><small>JOINED THROUGH MARRIAGE</small><h3>Our household</h3><p>Both parental trees remain separate. Your family grows from this shared branch.</p></div></div>'+genLabels+'</section>'+
-  '<div class="forestTip">↔ Swipe left and right to explore each family tree. Tap any person to add more relatives.</div>';
+ var model=familyForestModel(),gen=model.gen,choice=currentFamilyChoice(model);
+ var isHome=choice&&choice.id==='gene-household',tree=choice&&choice.branch;
+ var intro='<div class="forestIntro"><div><span class="forestKicker">SHAKHAYEIN · FAMILY HISTORY</span><h2>'+esc(isHome?'Our household':tree?tree.title:'Your family tree')+'</h2>'+
+ '<p>'+(isHome?'The family you and your partner are building together.':'One ancestral family at a time. Swipe sideways within the generation to explore siblings oldest to youngest.')+'</p></div>'+
+ '<div class="forestCount">'+(isHome?model.household.length:tree?tree.members.length:people.length)+'</div></div>';
+ var html=intro;
+ if(tree)html+='<div class="forestRail" id="forestRail">'+renderForestBranch(tree,model)+'</div>';
+ if(isHome){
+  var levels=Array.from(new Set(model.household.map(function(p){return gen[p.id]||0}))).sort(function(a,b){return a-b});
+  var rows=levels.map(function(lev){
+   var row=forestRowMembers(model.household,gen,lev,model.me);
+   var partnerIds=model.partners.map(function(p){return p.id});
+   return '<div class="forestHouseRow" data-overview-generation="'+lev+'"><button class="forestHouseGen" type="button" data-gen="'+esc(generationKey(lev,gen))+'">'+esc(labelForGeneration(lev,gen))+' ✎</button>'+
+   '<div class="forestHousePeople">'+row.map(function(p,i){return (partnerIds.includes(p.id)&&i>0?'<span class="forestMarriageHeart" aria-label="Marriage link">♥</span>':'')+forestPersonCard(p)}).join('')+'</div></div>';
+  }).join('');
+  html+='<section class="forestHousehold" data-forest-family="household"><div class="forestHouseTitle"><span>♡</span><div><small>OUR FAMILY</small><h3>Shared household</h3><p>Explore partners and their descendants.</p></div></div>'+rows+'</section>';
+ }
+ html+='<div class="forestTip">← Swipe horizontally to see more relatives. Tap a person to open their details.</div>';
+ out.innerHTML=html;
 }
 
 function applyTreeMode(){
@@ -1223,17 +1270,13 @@ function switchTreeMode(mode){
 
 
 function genealogyChartZones(model,scope){
- var branches=model.branches||[];
- var origins=branches.filter(function(b){return b.type==='origin'||b.type==='maternal'});
- var inlaws=branches.filter(function(b){return b.type==='inlaws'});
- var extended=branches.filter(function(b){return b.type==='extended'});
- var home={id:'gene-household',type:'household',title:'Our family',subtitle:'OUR SHARED FAMILY',members:model.household||[],anchor:model.me};
- if(scope==='origin')return origins.concat(home.members.length?[home]:[]);
- if(scope==='inlaws')return (home.members.length?[home]:[]).concat(inlaws);
- if(scope==='household')return home.members.length?[home]:[];
- return origins.concat(home.members.length?[home]:[]).concat(inlaws,extended);
+ var current=currentFamilyChoice(model);
+ if(!current)return[];
+ if(current.branch)return [{id:current.branch.id,type:current.branch.type,
+  title:current.branch.title,subtitle:current.branch.subtitle,members:current.branch.members,anchor:current.branch.anchor}];
+ return [{id:'gene-household',type:'household',title:'Our family',
+  subtitle:'OUR SHARED FAMILY',members:model.household,anchor:model.me}];
 }
-
 function computeGenealogyChart(model,scope){
  var gen=model.gen,zones=genealogyChartZones(model,scope).filter(function(z){return z.members.length}),width=142,coords={},laneData=[],gap=29;
  var cardW=180,cardH=128,colGap=28,cell=cardW+colGap,rowGap=229,top=184,lanePad=35;
@@ -1364,7 +1407,7 @@ function renderTree(){
   world.innerHTML='<div class="empty" style="padding:25vh 20px"><div style="font-size:58px">🌳</div><h2>Welcome to Shakhayein</h2><p>Your family tree begins with one person. Add yourself, a parent or an ancestor.</p><button class="btn primary" data-start-tree>＋ Add first family member</button></div>';
   renderOverview();applyTreeMode();return;
  }
- var model=familyForestModel();
+ var model=familyForestModel();renderFamilyPicker(model);
  if(relationshipFocusId){
   var path=relationshipPath(selfId,relationshipFocusId);
   if(path.length){renderRelationshipChart(path);return}
@@ -1640,7 +1683,7 @@ function historyForm(id,personId){var h=history.find(function(x){return x.id===i
  $('historyForm').onsubmit=function(e){e.preventDefault();var f=new FormData(this),item=h.id?h:{id:uid()};['title','date','personId','story','source'].forEach(function(k){item[k]=String(f.get(k)||'')});if(!h.id)history.push(item);saveHistory();closeModal();nav('history')}
 }
 function download(name,content,type){var b=new Blob([content],{type:type||'application/octet-stream'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},5000)}
-function backup(){download('Shakhayein-Family-Archive.json',JSON.stringify({format:'shakhayein-archive-v2',version:2,people:people,history:history,selfId:selfId,selectedId:selectedId,generationLabels:generationLabels,menuAnimations:motionEnabled,treeMode:treeMode,settings:JSON.parse(localStorage.getItem(SETKEY)||'{}')},null,2),'application/json')}
+function backup(){download('Shakhayein-Family-Archive.json',JSON.stringify({format:'shakhayein-archive-v2',version:2,people:people,history:history,selfId:selfId,selectedId:selectedId,generationLabels:generationLabels,menuAnimations:motionEnabled,treeMode:treeMode,activeFamilyId:activeFamilyId,settings:JSON.parse(localStorage.getItem(SETKEY)||'{}')},null,2),'application/json')}
 function ics(){var lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Shakhayein//Family Birthdays//EN'];people.forEach(function(p){var b=birthdayInfo(p);if(!b)return;var dateStr=b.date.getFullYear()+String(b.date.getMonth()+1).padStart(2,'0')+String(b.date.getDate()).padStart(2,'0');lines.push('BEGIN:VEVENT','UID:'+p.id+'@shakhayein','DTSTART;VALUE=DATE:'+dateStr,'RRULE:FREQ=YEARLY','SUMMARY:'+p.name.replace(/[,;\\\n]/g,' ')+' birthday','BEGIN:VALARM','TRIGGER:-P'+($('lead').value||'7')+'D','ACTION:DISPLAY','DESCRIPTION:Family birthday reminder','END:VALARM','END:VEVENT')});lines.push('END:VCALENDAR');download('Shakhayein-Family-Birthdays.ics',lines.join('\r\n'),'text/calendar')}
 function askNotification(){if(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.shakhayein){window.webkit.messageHandlers.shakhayein.postMessage({kind:'permission'});alert('When iOS asks, allow notifications for Shakhayein.')}else if('Notification'in window){Notification.requestPermission().then(function(p){alert('Notification permission: '+p+'. For reminders when the app is closed, use Calendar export.')})}else alert('For background reminders, export the birthday calendar.')}
 document.body.addEventListener('click',function(e){var t=e.target.closest('[data-view],[data-nav],[data-open],[data-relation],[data-relative],[data-edit],[data-self],[data-delete],[data-hist],[data-branch-history],[data-children],[data-jump],[data-forest-jump],[data-start-tree],[data-gen],[data-full-tree],[data-rel-view]');if(!t)return;
@@ -1652,7 +1695,7 @@ $('quickChildren').onclick=function(){var me=byId(selfId);if(!me){openSetup();re
 $('closeModal').onclick=closeModal;$('modalWrap').onclick=function(e){if(e.target===this)closeModal()};
 $('search').oninput=render;$('newHistory').onclick=function(){historyForm(null,null)};
 $('backupBtn').onclick=$('backupAgain').onclick=backup;$('restoreBtn').onclick=function(){$('restoreFile').click()};
-$('restoreFile').onchange=async function(){var file=this.files[0];if(!file)return;try{var obj=JSON.parse(await file.text());var pp=Array.isArray(obj)?obj:obj.people;if(!Array.isArray(pp))throw new Error('Invalid family archive');if(!confirm('Restore '+pp.length+' people? This replaces local family records.'))return;people=pp.map(norm);history=Array.isArray(obj.history)?obj.history:[];selfId=obj.selfId||people[0]?.id||'';selectedId=obj.selectedId||selfId;relationshipFocusId='';generationLabels=obj.generationLabels&&typeof obj.generationLabels==='object'?obj.generationLabels:{};localStorage.setItem('shakhayein-generation-labels-v1',JSON.stringify(generationLabels));localStorage.setItem('shakhayein-selected-id',selectedId);localStorage.setItem(SELF,selfId);localStorage.setItem(HISTORY,JSON.stringify(history));if(obj.settings&&typeof obj.settings==='object'){localStorage.setItem(SETKEY,JSON.stringify(obj.settings));$('lead').value=String(obj.settings.lead??7)}if(typeof obj.menuAnimations==='boolean'){motionEnabled=obj.menuAnimations;localStorage.setItem('shakhayein-menu-motion',motionEnabled?'on':'off');document.body.classList.toggle('no-animations',!motionEnabled);$('menuAnimations').checked=motionEnabled}if(obj.treeMode==='overview'||obj.treeMode==='chart'){treeMode=obj.treeMode;localStorage.setItem('shakhayein-tree-mode',treeMode)}save();alert('Family archive restored')}catch(err){alert('Cannot read archive: '+err.message)}this.value=''};
+$('restoreFile').onchange=async function(){var file=this.files[0];if(!file)return;try{var obj=JSON.parse(await file.text());var pp=Array.isArray(obj)?obj:obj.people;if(!Array.isArray(pp))throw new Error('Invalid family archive');if(!confirm('Restore '+pp.length+' people? This replaces local family records.'))return;people=pp.map(norm);history=Array.isArray(obj.history)?obj.history:[];selfId=obj.selfId||people[0]?.id||'';selectedId=obj.selectedId||selfId;relationshipFocusId='';generationLabels=obj.generationLabels&&typeof obj.generationLabels==='object'?obj.generationLabels:{};localStorage.setItem('shakhayein-generation-labels-v1',JSON.stringify(generationLabels));localStorage.setItem('shakhayein-selected-id',selectedId);localStorage.setItem(SELF,selfId);localStorage.setItem(HISTORY,JSON.stringify(history));if(obj.settings&&typeof obj.settings==='object'){localStorage.setItem(SETKEY,JSON.stringify(obj.settings));$('lead').value=String(obj.settings.lead??7)}if(typeof obj.menuAnimations==='boolean'){motionEnabled=obj.menuAnimations;localStorage.setItem('shakhayein-menu-motion',motionEnabled?'on':'off');document.body.classList.toggle('no-animations',!motionEnabled);$('menuAnimations').checked=motionEnabled}if(obj.treeMode==='overview'||obj.treeMode==='chart'){treeMode=obj.treeMode;localStorage.setItem('shakhayein-tree-mode',treeMode)}activeFamilyId=obj.activeFamilyId||'';if(activeFamilyId)localStorage.setItem('shakhayein-active-family',activeFamilyId);save();alert('Family archive restored')}catch(err){alert('Cannot read archive: '+err.message)}this.value=''};
 $('exportCalendar').onclick=$('calendarSettings').onclick=ics;
 $('lead').value=String((function(){try{return JSON.parse(localStorage.getItem(SETKEY)||'{}').lead??7}catch(e){return 7}})());
 $('lead').onchange=function(){localStorage.setItem(SETKEY,JSON.stringify({lead:Number(this.value)}));alert('Birthday reminder preference saved.')};
@@ -1668,6 +1711,7 @@ document.querySelectorAll('#chartScopeBar [data-chart-scope]').forEach(function(
  btn.onclick=function(){focusChartScope(this.dataset.chartScope)};
 });
 $('modeOverview').onclick=function(){switchTreeMode('overview')};
+$('activeFamilySelect').onchange=function(){chooseFamily(this.value)};
 $('modeChart').onclick=function(){switchTreeMode('chart')};
 $('treeSearchQuick').onclick=function(){menu(true);$('menuSearch').focus()};
 $('menuGenerations').onclick=editGenerationList;
