@@ -245,10 +245,10 @@ function updateRelationshipBanner(){
 }
 function viewRelationship(id){
  if(!byId(id))return;
- relationshipFocusId=id;markSelected(id);closeModal();nav('tree');
+ relationshipFocusId=id;fitMode=true;markSelected(id);closeModal();nav('tree');
 }
 function showFullTree(){
- relationshipFocusId='';nav('tree');setTimeout(centerSelected,20);
+ relationshipFocusId='';fitMode=true;nav('tree');setTimeout(centerSelected,20);
 }
 
 function menu(open){
@@ -256,10 +256,20 @@ function menu(open){
  $('menuToggle').setAttribute('aria-expanded',open?'true':'false');
  $('menuToggle').innerHTML=open?'✕ <span>Close</span>':'☰ <span>Menu</span>';
 }
+function matchingMembers(query){
+ var q=String(query||'').toLowerCase().trim();
+ if(!q)return[];
+ var gen=generations();
+ return people.filter(function(p){
+  if([p.name,p.nickname,p.village,p.district,p.gotra].join(' ').toLowerCase().includes(q))return true;
+  return labelForGeneration(gen[p.id]||0,gen).toLowerCase().includes(q);
+ });
+}
 function menuSearch(){
- var query=$('menuSearch').value.toLowerCase().trim();
- var found=query?people.filter(function(p){return p.name.toLowerCase().includes(query)||(p.nickname||'').toLowerCase().includes(query)}).slice(0,18):[];
- $('menuResults').innerHTML=found.map(function(p){return '<button data-jump="'+esc(p.id)+'">'+esc(p.name)+'<span class="muted"> · '+esc(p.village||'View profile')+'</span></button>'}).join('')+(query&&!found.length?'<div class="muted">No matching family member.</div>':'');
+ var query=$('menuSearch').value.toLowerCase().trim(),found=matchingMembers(query).slice(0,25),gen=generations();
+ $('menuResults').innerHTML=found.map(function(p){
+  return '<button data-jump="'+esc(p.id)+'"><strong>'+esc(p.name)+'</strong><span class="muted"> · '+esc(labelForGeneration(gen[p.id]||0,gen))+'</span></button>'
+ }).join('')+(query&&!found.length?'<div class="muted" style="padding:10px">No match. Try a person’s name or generation title.</div>':'');
 }
 function focusMember(id){
  if(!byId(id))return;menu(false);nav('tree');
@@ -370,7 +380,7 @@ function card(p){var d=birthdayInfo(p),parents=p.parents.map(byId).filter(Boolea
 function render(){var g=generations(),bs=birthdays(),number=Math.max.apply(null,Object.values(g).concat([-1]))+1;
  $('personCount').textContent=people.length;$('generationCount').textContent=people.length?number:0;$('nextBirthday').textContent=bs.length?bs[0].b.days+'d':'—';
  $('homeBirthdays').innerHTML=bs.length?bs.slice(0,4).map(function(x){return '<div class="birthday"><span><strong>'+esc(x.p.name)+'</strong><div class="muted">'+x.b.date.toLocaleDateString(undefined,{month:'long',day:'numeric'})+' · Turning '+x.b.age+'</div></span><span class="chip">'+(x.b.days===0?'Today!':x.b.days+' days')+'</span></div>'}).join(''):'<div class="empty">Add family birthdays to see reminders here.</div>';
- var q=$('search').value.toLowerCase().trim(),matches=people.filter(function(p){return [p.name,p.village,p.district,p.gotra].join(' ').toLowerCase().includes(q)});
+ var q=$('search').value.toLowerCase().trim(),matches=q?matchingMembers(q):people.slice();
  $('peopleList').innerHTML=matches.length?matches.map(card).join(''):'<div class="empty">No people yet. Add your first family member.</div>';
  $('birthdayList').innerHTML=bs.length?bs.map(function(x){return '<div class="birthday"><span><strong>'+esc(x.p.name)+'</strong><div class="muted">'+x.b.date.toLocaleDateString(undefined,{month:'long',day:'numeric'})+' · Turning '+x.b.age+'</div></span><span class="chip">'+(x.b.days===0?'Today!':x.b.days+' days away')+'</span></div>'}).join(''):'<div class="empty">No birthdays recorded.</div>';
  $('historyEntries').innerHTML=history.length?history.slice().sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''))}).map(function(h){return '<div class="historyItem"><div class="muted">'+esc(h.date||'Undated')+'</div><strong>'+esc(h.title)+'</strong><div style="margin-top:6px;white-space:pre-wrap">'+esc(h.story||'')+'</div><div class="footerInfo">Family member: '+esc(byId(h.personId)?.name||'Family-wide')+(h.source?' · Source: '+esc(h.source):'')+'</div><button class="btn slim" data-hist="'+esc(h.id)+'">Edit entry</button></div>'}).join(''):'<div class="empty">Begin your family chronicle: the ancestral village, your oldest known ancestor, migrations, marriages, family stories and memories.</div>';
@@ -530,7 +540,7 @@ function editGenerationList(){
  openModal('Edit generation titles','<p class="muted">Give each generation a meaningful name, such as Grandparents or Children. Search will find members by these names.</p><div class="list">'+buttons+'</div>');
 }
 
-function nav(id){menu(false);document.querySelectorAll('.view').forEach(function(e){e.classList.toggle('active',e.id===id)});document.querySelectorAll('.tab').forEach(function(e){e.classList.toggle('active',e.dataset.view===id)});if(id==='tree'){renderTree();setTimeout(centerTree,0)}window.scrollTo(0,0)}
+function nav(id){menu(false);document.querySelectorAll('.view').forEach(function(e){e.classList.toggle('active',e.id===id)});document.querySelectorAll('.tab').forEach(function(e){e.classList.toggle('active',e.dataset.view===id)});if(id==='tree'){renderTree();setTimeout(function(){if(fitMode)centerTree();else updatePanSize()},0)}window.scrollTo(0,0)}
 function openModal(title,body){$('modalTitle').textContent=title;$('modalBody').innerHTML=body;$('modalWrap').classList.add('open')}
 function closeModal(){$('modalWrap').classList.remove('open')}
 function opt(p,selected){return '<option value="'+esc(p.id)+'"'+(selected===p.id?' selected':'')+'>'+esc(p.name)+'</option>'}
@@ -613,6 +623,8 @@ $('zoomDownFloat').onclick=function(){setZoom(scale/1.25)};
 $('zoomUpFloat').onclick=function(){setZoom(scale*1.25)};
 $('zoomFitFloat').onclick=centerTree;
 $('menuGenerations').onclick=editGenerationList;
+$('menuAnimations').checked=motionEnabled;
+$('menuAnimations').onchange=function(){motionEnabled=!!this.checked;localStorage.setItem('shakhayein-menu-motion',motionEnabled?'on':'off');document.body.classList.toggle('no-animations',!motionEnabled)};
 var pinchStart=null;
 $('treeViewport').addEventListener('touchstart',function(e){if(e.touches.length===2){var a=e.touches[0],b=e.touches[1];pinchStart={distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),scale:scale};}},{passive:true});
 $('treeViewport').addEventListener('touchmove',function(e){if(e.touches.length===2&&pinchStart){e.preventDefault();var a=e.touches[0],b=e.touches[1],distance=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);setZoom(pinchStart.scale*distance/Math.max(1,pinchStart.distance),(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2);}},{passive:false});
