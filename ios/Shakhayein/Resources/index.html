@@ -533,6 +533,99 @@ function editGeneration(key){
  $('generationForm').onsubmit=function(e){e.preventDefault();var name=this.elements.name.value.trim();if(!name)return;generationLabels[key]=name;localStorage.setItem('shakhayein-generation-labels-v1',JSON.stringify(generationLabels));closeModal();renderTree();};
  $('resetGeneration').onclick=function(){delete generationLabels[key];localStorage.setItem('shakhayein-generation-labels-v1',JSON.stringify(generationLabels));closeModal();renderTree()};
 }
+function closestRelativeWizard(){
+ menu(false);
+ if(!people.length){openSetup();return}
+ var chosen=byId(selectedId)?selectedId:(byId(selfId)?selfId:people[0].id);
+ var options=[['son','Child / son'],['daughter','Daughter'],['father','Father'],['mother','Mother'],['brother','Brother'],['sister','Sister'],['spouse','Spouse / partner']];
+ openModal('Add via closest relative','<p class="muted">For a distant relative, start with the closest family member you already know. The new person will join that person’s branch, and Shakhayein can trace the relationship back to you.</p>'+
+ '<label>Search existing relatives<input id="closestSearch" type="search" placeholder="Search a name or generation"></label>'+
+ '<div id="closestResults" class="menuResults" style="max-height:190px;margin:8px 0"></div>'+
+ '<div id="closestChosen" class="familyPreview"></div>'+
+ '<label>How is the NEW person related to the chosen family member?<select id="closestRelation">'+options.map(function(x){return '<option value="'+x[0]+'">'+x[1]+'</option>'}).join('')+'</select></label>'+
+ '<div class="actions"><button class="btn primary" id="closestContinue">Continue to new person →</button><button class="btn" id="closestCancel">Cancel</button></div>');
+ function update(){var p=byId(chosen);$('closestChosen').innerHTML='<strong>Selected: '+esc(p?p.name:'None')+'</strong><div class="muted">'+(p?esc(relationDescription(relationshipPath(selfId,p.id))):'')+'</div>'}
+ function results(){
+  var q=$('closestSearch').value,found=q?matchingMembers(q):people;
+  $('closestResults').innerHTML=found.slice(0,30).map(function(p){return '<button type="button" data-pick-closest="'+esc(p.id)+'">'+(p.id===chosen?'✓ ':'')+esc(p.name)+'</button>'}).join('')||'<div class="muted">No matching member.</div>';
+ }
+ $('closestResults').onclick=function(e){var b=e.target.closest('[data-pick-closest]');if(!b)return;chosen=b.dataset.pickClosest;results();update()};
+ $('closestSearch').oninput=results;
+ $('closestContinue').onclick=function(){var relation=$('closestRelation').value;closeModal();addForm(relation,chosen,null)};
+ $('closestCancel').onclick=closeModal;update();results();
+}
+function extractPastedPerson(raw){
+ var normalized=String(raw||'').replace(/[’‘]/g,"'").trim();
+ var lines=normalized.split(/\n+/).map(function(x){return x.trim()}).filter(Boolean);
+ var named=normalized.match(/(?:^|\n)\s*(?:Full name|Name)\s*[:\-]\s*([^\n,;]+)/i);
+ var name=named?named[1].trim():'';
+ if(!name){
+  var intro=normalized.match(/^([A-Z][A-Za-zÀ-ž.' -]{2,75}?)\s+(?:is|was)\s+(?:my|the|a|an)\b/m);
+  if(intro)name=intro[1].trim();
+ }
+ if(!name&&lines.length&&lines[0].length<=75&&!/\b(?:relationship|relative|born|daughter|father|mother|brother|sister|son of)\b/i.test(lines[0]))name=lines[0].replace(/[,;]+$/,'');
+ var d=normalized.match(/\b(?:dob|date of birth|birth date|born on|birthday)\s*[:\-]?\s*(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{4}|\d{4}[\/.\-]\d{1,2}[\/.\-]\d{1,2}|\d{8})/i);
+ var birth=d?parseDate(d[1]):'';
+ var gender=/\bdaughter\b|\bsister\b|\bwife\b/i.test(normalized)?'female':/\bson\b|\bbrother\b|\bhusband\b/i.test(normalized)?'male':'';
+ var relation='',targetId='',warnings=[];
+ var peopleByLongest=people.slice().filter(function(p){return p.id!==selfId||true}).sort(function(a,b){return b.name.length-a.name.length});
+ var namedPerson=peopleByLongest.find(function(p){return p.name.length>2&&normalized.toLowerCase().includes(p.name.toLowerCase())&&p.name.toLowerCase()!==name.toLowerCase()});
+ var direct=normalized.match(/\b(son|daughter|child|father|mother|brother|sister|husband|wife|spouse)\s+of\s+([^\n,.;]+)/i);
+ if(direct){
+  relation={wife:'spouse',husband:'spouse'}[direct[1].toLowerCase()]||direct[1].toLowerCase();
+  var a=peopleByLongest.find(function(p){return direct[2].toLowerCase().includes(p.name.toLowerCase())});
+  if(a)targetId=a.id;
+ }
+ var phraseMatch=normalized.match(/\bmy\s+((?:father|mother|brother|sister|son|daughter|child|husband|wife|spouse|parent)(?:(?:'s\s+|\s+)(?:father|mother|brother|sister|son|daughter|child|husband|wife|spouse|parent)){0,6})/i);
+ if(phraseMatch){
+  var tokens=phraseMatch[1].match(/father|mother|brother|sister|son|daughter|child|husband|wife|spouse|parent/gi).map(function(x){return x.toLowerCase()});
+  var last=tokens.pop(),current=selfId,failed=false;
+  tokens.forEach(function(step){
+   if(failed)return;
+   var options=familyNeighbors(current).filter(function(n){return n.step===step||(step==='spouse'&&['husband','wife','spouse'].includes(n.step))||(step==='child'&&['son','daughter','child'].includes(n.step))||(step==='parent'&&['father','mother','parent'].includes(n.step))});
+   if(options.length!==1){failed=true;return}
+   current=options[0].id;
+  });
+  if(!failed){relation=last==='wife'||last==='husband'?'spouse':last;targetId=current}
+  else{relation=last==='wife'||last==='husband'?'spouse':last;targetId='';warnings.push('The relationship passes through a family member who is missing or ambiguous. Select the closest existing relative before saving.')}
+ }
+ if(!targetId&&namedPerson&&relation)targetId=namedPerson.id;
+ if(!relation)warnings.push('Could not determine the exact relationship. Choose it in the preview.');
+ if(!targetId)warnings.push('Choose the closest known family member to attach this person to.');
+ if(!name)warnings.push('Enter the person’s full name in the preview.');
+ return {name:name,birth:birth||'',gender:gender,relation:relation,targetId:targetId,warnings:warnings,notes:normalized};
+}
+function pastedRelativeWizard(){
+ menu(false);
+ openModal('Add from pasted description','<p class="muted">Paste copied text describing a person, birthday, and how they are related. Shakhayein recognizes common family phrases locally, then lets you confirm where the person belongs before creating the member.</p>'+
+ '<label>Paste family information<textarea id="pastedDescription" rows="6" placeholder="Name: Rohan Sharma&#10;DOB: 15/03/1992&#10;Relationship: son of Devinder Sharma"></textarea></label>'+
+ '<div class="actions"><button class="btn primary" id="analyzePasted">Analyze description</button><button class="btn" id="cancelPasted">Cancel</button></div><div id="pastePreview"></div>');
+ $('cancelPasted').onclick=closeModal;
+ $('analyzePasted').onclick=function(){
+  var parsed=extractPastedPerson($('pastedDescription').value);
+  if(!$('pastedDescription').value.trim()){alert('Paste a description first.');return}
+  var options=[['','Choose relationship'],['son','Son'],['daughter','Daughter'],['child','Child'],['father','Father'],['mother','Mother'],['brother','Brother'],['sister','Sister'],['spouse','Spouse / partner']];
+  var warning=parsed.warnings.length?'<div class="notice">'+parsed.warnings.map(esc).join(' ')+'</div>':'<div class="notice">A likely connection was found. Review the details before adding.</div>';
+  $('pastePreview').innerHTML='<div class="divider"></div><div class="eyebrow">Review before adding</div>'+warning+
+   '<form id="pasteForm"><div class="formGrid"><label>Full name *<input name="name" required value="'+esc(parsed.name)+'"></label>'+
+   '<label>Birthday (optional, DD/MM/YYYY)<input name="birth" type="text" inputmode="numeric" value="'+esc(displayDate(parsed.birth))+'" placeholder="Unknown is fine"></label></div>'+
+   '<label style="margin-top:10px">Closest existing family member<select name="anchor"><option value="">Choose a person</option>'+people.map(function(p){return opt(p,parsed.targetId)}).join('')+'</select></label>'+
+   '<label style="margin-top:10px">How is this NEW person related to the selected relative?<select name="relationship">'+options.map(function(x){return '<option value="'+x[0]+'"'+(x[0]===parsed.relation?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select></label>'+
+   '<label style="margin-top:10px">Pasted source notes<textarea name="notes">'+esc(parsed.notes.slice(0,500))+'</textarea></label>'+
+   '<div class="actions"><button class="btn primary" type="submit">✓ Add to family tree</button></div></form>';
+  $('pasteForm').onsubmit=function(e){
+   e.preventDefault();var fd=new FormData(this),name=String(fd.get('name')||'').trim(),rel=String(fd.get('relationship')||''),anchor=String(fd.get('anchor')||''),birth=parseDate(fd.get('birth'));
+   if(!name){alert('Enter the person’s name.');return}
+   if(birth===null){alert('Enter a date as DD/MM/YYYY or leave it blank.');return}
+   if(people.length&&(!anchor||!rel)){alert('Choose the closest known relative and the relationship.');return}
+   var p=norm({id:uid(),name:name,birth:birth||'',gender:parsed.gender,notes:String(fd.get('notes')||'').slice(0,500)});
+   if(anchor&&!connect(p,rel,byId(anchor)))return;
+   people.push(p);if(!selfId){selfId=p.id;localStorage.setItem(SELF,selfId)}
+   selectedId=p.id;save();closeModal();nav('tree');setTimeout(centerSelected,15);showProfile(p.id);
+  };
+ };
+}
+
 function editGenerationList(){
  menu(false);
  var gen=generations(),levels=Math.max.apply(null,Object.values(gen).concat([0])),buttons='';
@@ -623,6 +716,8 @@ $('zoomDownFloat').onclick=function(){setZoom(scale/1.25)};
 $('zoomUpFloat').onclick=function(){setZoom(scale*1.25)};
 $('zoomFitFloat').onclick=centerTree;
 $('menuGenerations').onclick=editGenerationList;
+$('menuClosest').onclick=closestRelativeWizard;
+$('menuPaste').onclick=pastedRelativeWizard;
 $('menuAnimations').checked=motionEnabled;
 $('menuAnimations').onchange=function(){motionEnabled=!!this.checked;localStorage.setItem('shakhayein-menu-motion',motionEnabled?'on':'off');document.body.classList.toggle('no-animations',!motionEnabled)};
 var pinchStart=null;
