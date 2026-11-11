@@ -838,121 +838,94 @@ function familyOverviewCard(p){
 /* Family Forest v5: parental bloodlines stay independent, marriage joins only
    the household. All members at one generation occupy one unwrapped row. */
 function familyForestModel(){
- var gen=generations(),me=byId(selfId)||people[0],partners=me?me.spouses.map(byId).filter(Boolean):[],blocked=new Set();
- if(me)blocked.add(me.id);
- partners.forEach(function(p){blocked.add(p.id)});
- var household=new Set(blocked),q=Array.from(blocked);
- for(var i=0;i<q.length;i++){
-  var who=q[i];
+ var gen=generations(),me=byId(selfId)||people[0],partners=me?me.spouses.map(byId).filter(Boolean):[];
+ var household=new Set(),blocked=new Set();
+ if(me)household.add(me.id);
+ partners.forEach(function(p){household.add(p.id)});
+ var queue=Array.from(household);
+ for(var h=0;h<queue.length&&h<4000;h++){
+  var id=queue[h];
   people.forEach(function(p){
-   if(!p.parents.includes(who)||household.has(p.id))return;
-   household.add(p.id);q.push(p.id);
+   if(p.parents.includes(id)&&!household.has(p.id)){household.add(p.id);queue.push(p.id)}
   });
-  if(who!==me?.id&&!partners.some(function(p){return p.id===who})){
-   var current=byId(who);
-   if(current)current.spouses.forEach(function(id){if(!household.has(id)&&byId(id)){household.add(id);q.push(id)}});
+  var member=byId(id);
+  if(member&&id!==me?.id&&!partners.some(function(p){return p.id===id})){
+   member.spouses.forEach(function(spid){
+    if(byId(spid)&&!household.has(spid)){household.add(spid);queue.push(spid)}
+   });
   }
  }
  household.forEach(function(id){blocked.add(id)});
- function bloodNeighbors(p){
-  var ids=p.parents.slice();
-  people.forEach(function(other){
-   if(other.parents.includes(p.id)||other.siblingOf===p.id||p.siblingOf===other.id||
-      (other.id!==p.id&&p.parents.some(function(id){return other.parents.includes(id)})))ids.push(other.id);
-  });
-  if(p.siblingOf)ids.push(p.siblingOf);
-  return ids;
+ var ownParents=me?me.parents.map(byId).filter(Boolean):[],assigned=new Set(household),branches=[];
+ function siblingsOf(person){
+  return people.filter(function(p){return areSiblings(person,p)});
  }
- function gather(seeds,used){
-  var ids=new Set(),queue=seeds.slice();
-  for(var j=0;j<queue.length&&j<4000;j++){
-   var id=queue[j];
-   if(ids.has(id)||blocked.has(id)||used.has(id)||!byId(id))continue;
+ function gather(seeds){
+  var ids=new Set(),line=seeds.filter(function(id){return byId(id)}).map(function(id){return {id:id,kind:'seed'}});
+  for(var k=0;k<line.length&&k<4000;k++){
+   var item=line[k],id=item.id,p=byId(id);
+   if(!p||ids.has(id)||blocked.has(id)||assigned.has(id))continue;
    ids.add(id);
-   bloodNeighbors(byId(id)).forEach(function(x){if(!ids.has(x))queue.push(x)});
+   // Root ancestors and their brothers/sisters can reveal earlier ancestors.
+   // A cousin's other parent cannot: that would accidentally merge lineages.
+   if(item.kind!=='descendant'){
+    p.parents.forEach(function(pid){line.push({id:pid,kind:'ancestor'})});
+   }
+   siblingsOf(p).forEach(function(other){line.push({id:other.id,kind:'sibling'})});
+   people.forEach(function(child){
+    if(child.parents.includes(id))line.push({id:child.id,kind:'descendant'});
+   });
   }
-  // Keep spouses of blood relatives in this side's tree without importing
-  // the spouse's *own* parents. Only the central marriage joins ancestral sides.
-  var bloodMembers=Array.from(ids);
-  bloodMembers.forEach(function(id){
+  // In-laws of an uncle belong near the uncle, but their own parents belong
+  // to another ancestral tree. No relationship edge is silently invented.
+  Array.from(ids).forEach(function(id){
    var person=byId(id);if(!person)return;
    person.spouses.forEach(function(sid){
-    if(byId(sid)&&!blocked.has(sid)&&!used.has(sid))ids.add(sid);
+    var ownParentMarriage=ownParents.some(function(p){return p.id===id})&&ownParents.some(function(p){return p.id===sid});
+    if(!ownParentMarriage&&byId(sid)&&!assigned.has(sid)&&!blocked.has(sid))ids.add(sid);
    });
   });
   return ids;
  }
- var assigned=new Set(household),branches=[];
- function surname(peopleList){
-  var lastWords={};
-  peopleList.forEach(function(p){var parts=p.name.trim().split(/\s+/),word=parts[parts.length-1];if(word&&word.length>=2)lastWords[word]=(lastWords[word]||0)+1});
-  return Object.keys(lastWords).sort(function(a,b){return lastWords[b]-lastWords[a]})[0]||'Family';
+ function surname(list){
+  var counts={};
+  list.forEach(function(p){
+   var parts=p.name.trim().split(/\s+/),word=parts[parts.length-1];
+   if(word&&word.length>1)counts[word]=(counts[word]||0)+1;
+  });
+  return Object.keys(counts).sort(function(a,b){return counts[b]-counts[a]})[0]||'Family';
  }
- function addBranch(seeds,type,anchor,index){
-  var ids=gather(seeds,assigned);
+ function addBranch(seeds,type,anchor,index,rootPerson){
+  var ids=gather(seeds);
   if(!ids.size)return;
   ids.forEach(function(id){assigned.add(id)});
   var members=people.filter(function(p){return ids.has(p.id)});
-  var origin=seeds.map(byId).filter(Boolean);
-  var branchName=surname(origin.length?origin:members);
-  branches.push({id:'forest-'+type+'-'+index,type:type,members:members,anchor:anchor,
-    title:branchName+' Family',
-    subtitle:type==='origin'?'Your ancestral tree':type==='inlaws'?'Spouse’s ancestral tree':'Extended family tree'});
+  var root=byId(rootPerson?.id)||(seeds.map(byId).find(Boolean)),familySurname=surname(root?[root]:members);
+  var name=type==='maternal'?(root?root.name.split(' ')[0]+"'s Birth Family":'Maternal Family'):
+   type==='origin'?familySurname+' Family':
+   type==='inlaws'?familySurname+' Family':familySurname+' Extended Family';
+  var description=type==='origin'?"YOUR FATHER'S ANCESTRAL FAMILY":
+   type==='maternal'?"YOUR MOTHER'S ANCESTRAL FAMILY":
+   type==='inlaws'?"YOUR PARTNER'S PARENTS":'EXTENDED FAMILY';
+  branches.push({id:'forest-'+type+'-'+index,type:type,members:members,anchor:anchor,root:root,
+    title:name,subtitle:description});
  }
  if(me){
-  addBranch(me.parents,'origin',me,0);
-  // Multiple spouses get distinct independent ancestral trees.
-  partners.forEach(function(partner,i){addBranch(partner.parents,'inlaws',partner,i)});
+  var father=ownParents.find(function(p){return p.gender==='male'})||ownParents[0];
+  var mother=ownParents.find(function(p){return p.gender==='female'&&p.id!==father?.id})||
+    ownParents.find(function(p){return p.id!==father?.id});
+  if(father)addBranch([father.id],'origin',me,0,father);
+  if(mother)addBranch([mother.id],'maternal',me,0,mother);
+  partners.forEach(function(partner,i){addBranch(partner.parents,'inlaws',partner,i,byId(partner.parents[0]))});
  }
  var leftovers=people.filter(function(p){return !assigned.has(p.id)});
  while(leftovers.length){
-  addBranch([leftovers[0].id],'extended',null,branches.length);
-  leftovers=people.filter(function(p){return !assigned.has(p.id)});
+  addBranch([leftovers[0].id],'extended',null,branches.length,leftovers[0]);
+  var next=people.filter(function(p){return !assigned.has(p.id)});
+  if(next.length===leftovers.length)break; // corrupt orphan relationships never hang app
+  leftovers=next;
  }
  return {gen:gen,me:me,partners:partners,household:people.filter(function(p){return household.has(p.id)}),branches:branches};
-}
-/* Birth years and manual sibling position are optional; never infer a false
-   age from missing data. Known dates automatically sort oldest first. */
-function knownBirthYear(p){
- if(p.birth&&/^\d{4}-\d{2}-\d{2}$/.test(p.birth))return Number(p.birth.slice(0,4));
- var yr=Number(p.birthYear);return Number.isInteger(yr)&&yr>=1000&&yr<=3000?yr:null;
-}
-function ageOrder(a,b){
- var ra=Number(a.birthOrder),rb=Number(b.birthOrder);
- var ranks=Number.isInteger(ra)&&ra>0&&Number.isInteger(rb)&&rb>0;
- if(ranks&&ra!==rb)return ra-rb;
- var ya=knownBirthYear(a),yb=knownBirthYear(b);
- if(ya!==null&&yb!==null){
-  if(ya!==yb)return ya-yb;
-  var da=a.birth||'',db=b.birth||'';
-  if(da&&db&&da!==db)return da.localeCompare(db);
- }
- // A manually assigned sibling rank is useful when dates aren't known.
- if(ra>0&&!(rb>0)&&yb===null)return -1;
- if(rb>0&&!(ra>0)&&ya===null)return 1;
- if(ya!==null&&yb===null)return -1;
- if(yb!==null&&ya===null)return 1;
- return 0; // Preserve stable original order when age cannot be determined.
-}
-function areSiblings(a,b){
- if(!a||!b||a.id===b.id)return false;
- return a.siblingOf===b.id||b.siblingOf===a.id||
-  !!(a.parents.length&&a.parents.some(function(id){return b.parents.includes(id)}));
-}
-function siblingCohorts(members){
- var cohorts=[],visited=new Set();
- members.forEach(function(p){
-  if(visited.has(p.id))return;
-  var next=[p],group=[],ids=new Set();
-  for(var i=0;i<next.length;i++){
-   var q=next[i];if(ids.has(q.id))continue;
-   ids.add(q.id);group.push(q);
-   members.forEach(function(other){if(!ids.has(other.id)&&areSiblings(q,other))next.push(other)});
-  }
-  group.forEach(function(q){visited.add(q.id)});
-  cohorts.push(group);
- });
- return cohorts;
 }
 
 function forestRowMembers(members,gen,level,reference){
@@ -1118,7 +1091,7 @@ function switchTreeMode(mode){
 
 function genealogyChartZones(model,scope){
  var branches=model.branches||[];
- var origins=branches.filter(function(b){return b.type==='origin'});
+ var origins=branches.filter(function(b){return b.type==='origin'||b.type==='maternal'});
  var inlaws=branches.filter(function(b){return b.type==='inlaws'});
  var extended=branches.filter(function(b){return b.type==='extended'});
  var home={id:'gene-household',type:'household',title:'Our family',subtitle:'OUR SHARED FAMILY',members:model.household||[],anchor:model.me};
@@ -1127,6 +1100,7 @@ function genealogyChartZones(model,scope){
  if(scope==='household')return home.members.length?[home]:[];
  return origins.concat(home.members.length?[home]:[]).concat(inlaws,extended);
 }
+
 function computeGenealogyChart(model,scope){
  var gen=model.gen,zones=genealogyChartZones(model,scope).filter(function(z){return z.members.length}),width=142,coords={},laneData=[],gap=29;
  var cardW=180,cardH=128,colGap=28,cell=cardW+colGap,rowGap=229,top=184,lanePad=35;
