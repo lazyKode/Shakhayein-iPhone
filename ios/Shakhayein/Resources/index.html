@@ -395,7 +395,7 @@ function renderTree(){
  }
  var gen=generations(),groups={},levels=Math.max.apply(null,Object.values(gen)),nodes={};
  var activePath=relationshipFocusId?relationshipPath(selfId,relationshipFocusId):null;
- var activeIds=activePath&&activePath.length?new Set(activePath.map(function(x){return x.id})):null;
+ var activeIds=relationshipFocusId?new Set(activePath&&activePath.length?activePath.map(function(x){return x.id}):[selfId,relationshipFocusId]):null;
  people.forEach(function(p){if(!activeIds||activeIds.has(p.id))(groups[gen[p.id]]||(groups[gen[p.id]]=[])).push(p)});
  var sortValues={};
  for(var level=0;level<=levels;level++){
@@ -466,6 +466,15 @@ function renderTree(){
   svg+='<path d="M'+Math.min(junctionX,...xs)+' '+railY+' H'+Math.max(junctionX,...xs)+'" stroke="#6db694" stroke-width="2.5" fill="none"/>';
   kids.forEach(function(k){var x=k.x+nodeWidth/2;svg+='<path d="M'+x+' '+railY+' V'+k.y+'" stroke="#6db694" stroke-width="2.5" fill="none"/>'});
  });
+ if(relationshipFocusId&&activePath&&activePath.length>1){
+  // Gold route makes every step visible, including siblings and marriage edges without parents shown.
+  for(var ix=1;ix<activePath.length;ix++){
+   var a=nodes[activePath[ix-1].id],b=nodes[activePath[ix].id];
+   if(!a||!b)continue;
+   var x1=a.x+80,y1=a.y+56,x2=b.x+80,y2=b.y+56;
+   svg+='<path d="M'+x1+' '+y1+' C'+x1+' '+((y1+y2)/2)+' '+x2+' '+((y1+y2)/2)+' '+x2+' '+y2+'" stroke="#f0d590" stroke-width="3.5" stroke-dasharray="7 5" stroke-linecap="round" fill="none"/>';
+  }
+ }
  svg+='</svg>';
  var labels='';
  for(var j=0;j<=levels;j++){if(!groups[j]||!groups[j].length)continue;var key=generationKey(j,gen);labels+='<button type="button" data-gen="'+esc(key)+'" class="generationLabel" style="top:'+(marginY+j*rowHeight-35)+'px;left:8px">✎ '+esc(labelForGeneration(j,gen))+'</button>'}
