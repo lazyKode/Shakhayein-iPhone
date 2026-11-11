@@ -338,6 +338,9 @@ assert(viewSections[0].textContent.includes('Satish Sharma'),'Paternal uncle sta
 assert(viewSections[1].textContent.includes('Gupta'),'Gupta in-laws have own branch');
 assert(viewSections[2].textContent.includes('Alankar'),'You and spouse appear together');
 assert(nd.querySelectorAll('#overviewViewport .familyPerson').length===7,'All people appear as tappable overview cards');
+assert(nd.querySelectorAll('#overviewViewport .familyUnit.paired').length===3,'Three partner pairs are visually grouped');
+assert(nd.querySelectorAll('#overviewViewport .coupleKnot').length===3,'Each couple has a subtle relationship connector');
+assert(nd.querySelector('#overviewViewport .familyUnit.solo .familyPerson[data-open="uncle"]'),'Satish is displayed as a centered sibling below his father’s couple');
 assert(nd.querySelector('#overviewViewport .familyBranchContinuations'),'Lineage continuation is visible and compact');
 const roleCard=nd.querySelector('#overviewViewport .familyPerson[data-open="uncle"]');
 assert(roleCard && roleCard.textContent.includes('Brother of'),'Uncle role visible without opening a modal');
