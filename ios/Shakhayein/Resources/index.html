@@ -725,11 +725,19 @@ function groupFamilyBranches(row,gen,level){
 function areCoParents(a,b){
  return people.some(function(child){return child.parents.includes(a.id)&&child.parents.includes(b.id)});
 }
+function primaryPartnerFor(p,members,used){
+ // Explicitly recorded marriages take priority over a shared child.
+ // Otherwise someone with a new spouse can be displayed beside a former
+ // co-parent while their actual spouse gets incorrectly separated.
+ var available=members.filter(function(q){return q.id!==p.id&&!used.has(q.id)});
+ return available.find(function(q){return p.spouses.includes(q.id)||q.spouses.includes(p.id)})||
+        available.find(function(q){return areCoParents(p,q)})||null;
+}
 function familyUnits(group){
  var ordered=[],used=new Set(),members=group.people;
  members.forEach(function(p){
   if(used.has(p.id))return;
-  var partner=members.find(function(q){return q.id!==p.id&&!used.has(q.id)&&(p.spouses.includes(q.id)||q.spouses.includes(p.id)||areCoParents(p,q))});
+  var partner=primaryPartnerFor(p,members,used);
   var unit=partner?[p,partner]:[p];
   unit.forEach(function(q){used.add(q.id)});
   ordered.push(unit);
@@ -853,7 +861,7 @@ function forestRowMembers(members,gen,level,reference){
  row.forEach(function(p){
   if(seen.has(p.id))return;
   result.push(p);seen.add(p.id);
-  var spouse=row.find(function(q){return q.id!==p.id&&!seen.has(q.id)&&(p.spouses.includes(q.id)||q.spouses.includes(p.id)||areCoParents(p,q))});
+  var spouse=primaryPartnerFor(p,row,seen);
   if(spouse){result.push(spouse);seen.add(spouse.id)}
  });
  return result;
