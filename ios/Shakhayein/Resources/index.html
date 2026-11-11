@@ -171,6 +171,30 @@ function focusMember(id){
   showProfile(id);
  },30);
 }
+function confirmDeleteMember(id){
+ var person=byId(id);if(!person)return;
+ var count=people.filter(function(p){return p.parents.includes(id)}).length;
+ openModal('Delete '+person.name+'?', '<div class="deleteWarning"><strong>Remove '+esc(person.name)+' from your family tree?</strong><p>This removes only this member. Their '+count+' recorded child'+(count===1?'':'ren')+' will be kept, but their connection to this member will be removed.</p></div>'+
+ '<div class="actions"><button class="btn danger" id="confirmDeleteMember">Yes, delete this member</button><button class="btn" id="cancelDeleteMember">Keep this member</button></div>');
+ $('cancelDeleteMember').onclick=function(){closeModal();showProfile(id)};
+ $('confirmDeleteMember').onclick=function(){
+  people=people.filter(function(p){return p.id!==id});
+  people.forEach(function(p){
+   p.parents=p.parents.filter(function(pid){return pid!==id});
+   p.spouses=p.spouses.filter(function(pid){return pid!==id});
+   if(p.siblingOf===id)p.siblingOf='';
+  });
+  if(selfId===id){
+   selfId=people[0]?.id||'';
+   if(selfId)localStorage.setItem(SELF,selfId);else localStorage.removeItem(SELF);
+  }
+  selectedId='';
+  history.forEach(function(h){if(h.personId===id)h.personId=''});
+  localStorage.setItem(HISTORY,JSON.stringify(history));
+  closeModal();save();nav('tree');
+ };
+}
+
 function confirmDeleteFamily(){
  menu(false);
  openModal('Delete entire family?', '<div class="deleteWarning"><strong>This permanently removes every family member and family-history entry on this device.</strong><p>This cannot be undone without a backup. Birthday reminders will also be cleared.</p></div>'+
@@ -409,7 +433,7 @@ function backup(){download('Shakhayein-Family-Archive.json',JSON.stringify({form
 function ics(){var lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Shakhayein//Family Birthdays//EN'];people.forEach(function(p){var b=birthdayInfo(p);if(!b)return;var q=p.birth.split('-');lines.push('BEGIN:VEVENT','UID:'+p.id+'@shakhayein','DTSTART;VALUE=DATE:'+b.date.getFullYear()+q[1]+q[2],'RRULE:FREQ=YEARLY','SUMMARY:'+p.name.replace(/[,;\\\n]/g,' ')+' birthday','BEGIN:VALARM','TRIGGER:-P'+($('lead').value||'7')+'D','ACTION:DISPLAY','DESCRIPTION:Family birthday reminder','END:VALARM','END:VEVENT')});lines.push('END:VCALENDAR');download('Shakhayein-Family-Birthdays.ics',lines.join('\r\n'),'text/calendar')}
 function askNotification(){if(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.shakhayein){window.webkit.messageHandlers.shakhayein.postMessage({kind:'permission'});alert('When iOS asks, allow notifications for Shakhayein.')}else if('Notification'in window){Notification.requestPermission().then(function(p){alert('Notification permission: '+p+'. For reminders when the app is closed, use Calendar export.')})}else alert('For background reminders, export the birthday calendar.')}
 document.body.addEventListener('click',function(e){var t=e.target.closest('[data-view],[data-nav],[data-open],[data-relation],[data-relative],[data-edit],[data-self],[data-delete],[data-hist],[data-branch-history],[data-children],[data-jump],[data-start-tree]');if(!t)return;
- if(t.hasAttribute('data-start-tree'))openSetup();else if(t.dataset.jump)focusMember(t.dataset.jump);else if(t.dataset.view)nav(t.dataset.view);else if(t.dataset.nav)nav(t.dataset.nav);else if(t.dataset.open)showProfile(t.dataset.open);else if(t.dataset.relation){if(!byId(selfId)){openSetup();return}addForm(t.dataset.relation,selfId,null)}else if(t.dataset.relative){addForm(t.dataset.relative,t.dataset.to,null)}else if(t.dataset.edit){addForm('',null,t.dataset.edit)}else if(t.dataset.self){selfId=t.dataset.self;localStorage.setItem(SELF,selfId);save();showProfile(selfId)}else if(t.dataset.children){childCountForm(t.dataset.children)}else if(t.dataset.branchHistory){historyForm(null,t.dataset.branchHistory)}else if(t.dataset.hist){historyForm(t.dataset.hist,null)}else if(t.dataset.delete){var p=byId(t.dataset.delete);if(confirm('Delete '+p.name+'? The person will also be disconnected from family branches.')){people=people.filter(function(q){return q.id!==p.id});people.forEach(function(q){q.parents=q.parents.filter(function(x){return x!==p.id});q.spouses=q.spouses.filter(function(x){return x!==p.id});if(q.siblingOf===p.id)q.siblingOf=''});if(selfId===p.id){selfId=people[0]?.id||'';if(selfId)localStorage.setItem(SELF,selfId);else localStorage.removeItem(SELF)}closeModal();save()}}
+ if(t.hasAttribute('data-start-tree'))openSetup();else if(t.dataset.jump)focusMember(t.dataset.jump);else if(t.dataset.view)nav(t.dataset.view);else if(t.dataset.nav)nav(t.dataset.nav);else if(t.dataset.open)showProfile(t.dataset.open);else if(t.dataset.relation){if(!byId(selfId)){openSetup();return}addForm(t.dataset.relation,selfId,null)}else if(t.dataset.relative){addForm(t.dataset.relative,t.dataset.to,null)}else if(t.dataset.edit){addForm('',null,t.dataset.edit)}else if(t.dataset.self){selfId=t.dataset.self;localStorage.setItem(SELF,selfId);save();showProfile(selfId)}else if(t.dataset.children){childCountForm(t.dataset.children)}else if(t.dataset.branchHistory){historyForm(null,t.dataset.branchHistory)}else if(t.dataset.hist){historyForm(t.dataset.hist,null)}else if(t.dataset.delete){confirmDeleteMember(t.dataset.delete)}
 });
 $('topAdd').onclick=$('treeAdd').onclick=$('peopleAdd').onclick=$('otherBtn').onclick=function(){addForm('',selfId||selectedId,null)};
 $('selfBtn').onclick=function(){if(byId(selfId))showProfile(selfId);else openSetup()};
