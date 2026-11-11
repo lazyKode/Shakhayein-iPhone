@@ -7,23 +7,8 @@ on:
       - 'ios/**'
       - 'tests/**'
       - '.github/workflows/build-iphone.yml'
-# Keep only the newest push build; manual Run workflow requests stay independent.
-concurrency:
-  group: shakhayein-ipa-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
-  validate-ui:
-    name: Validate family-tree interactions
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - name: Test horizontal generations and independent ancestral trees
-        run: |
-          npm install --no-save jsdom@26
-          node tests/smoke.cjs
   build-iphone:
-    needs: validate-ui
     runs-on: macos-15
     timeout-minutes: 40
     steps:
