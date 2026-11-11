@@ -1059,9 +1059,10 @@ function switchTreeMode(mode){
  treeMode=mode;localStorage.setItem('shakhayein-tree-mode',mode);
  applyTreeMode();
  if(mode==='chart')setTimeout(function(){
-  // Horizontal swiping is preferable to shrinking a large family to unreadable cards.
-  scale=(window.innerWidth||390)<600?.82:.95;fitMode=false;updatePanSize();
-  $('treeViewport').scrollLeft=0;$('treeViewport').scrollTop=0;
+  // Start at a legible zoom, centered on the selected person.
+  scale=(window.innerWidth||390)<600?.86:1;fitMode=false;updatePanSize();
+  if(relationshipFocusId){$('treeViewport').scrollLeft=0;$('treeViewport').scrollTop=0}
+  else centerSelected();
  },0);
 }
 
@@ -1259,16 +1260,40 @@ function setZoom(value,clientX,clientY){
 function centerTree(){
  var viewport=$('treeViewport'),vw=viewport.clientWidth||window.innerWidth||390,vh=viewport.clientHeight||window.innerHeight||740;
  if(!people.length){lastLayout={width:vw,height:vh};scale=1;updatePanSize();return}
- scale=Math.max(.22,Math.min(1.15,(vw-25)/lastLayout.width,(vh-108)/lastLayout.height));
+ scale=Math.max(.15,Math.min(1.1,(vw-24)/lastLayout.width,(vh-100)/lastLayout.height));
  fitMode=true;updatePanSize();
  viewport.scrollLeft=Math.max(0,(lastLayout.width*scale-vw)/2);
  viewport.scrollTop=0;
 }
-function centerSelected(){
- var viewport=$('treeViewport'),item=Array.from($('treeWorld').querySelectorAll('.treeNode')).find(function(n){return n.dataset.open===selectedId});
+function centerChartPerson(id){
+ var viewport=$('treeViewport'),item=Array.from($('treeWorld').querySelectorAll('.treeNode')).find(function(n){return n.dataset.open===id});
  if(!item)return;
- viewport.scrollLeft=Math.max(0,(item.offsetLeft+80)*scale-(viewport.clientWidth||390)/2);
- viewport.scrollTop=Math.max(0,(item.offsetTop+55)*scale-(viewport.clientHeight||740)/2);
+ viewport.scrollLeft=Math.max(0,(item.offsetLeft+90)*scale-(viewport.clientWidth||390)/2);
+ viewport.scrollTop=Math.max(0,(item.offsetTop+64)*scale-(viewport.clientHeight||740)/2);
+}
+function centerSelected(){
+ centerChartPerson(byId(selectedId)?selectedId:selfId);
+}
+function centerChartHome(){
+ if(treeMode!=='chart')switchTreeMode('chart');
+ fitMode=false;scale=(window.innerWidth||390)<600?.9:1;updatePanSize();
+ setTimeout(function(){centerChartPerson(selfId)},10);
+}
+function focusChartScope(value){
+ if(!['all','origin','inlaws','household'].includes(value))return;
+ chartScope=value;localStorage.setItem('shakhayein-chart-scope',value);
+ relationshipFocusId='';fitMode=false;
+ renderTree();
+ scale=(window.innerWidth||390)<600?.88:1;updatePanSize();
+ var m=familyForestModel(),id=selfId;
+ if(value==='origin'){
+  var side=m.branches.find(function(x){return x.type==='origin'});
+  if(side)id=side.members[0]?.id||selfId;
+ }else if(value==='inlaws'){
+  var partner=m.branches.find(function(x){return x.type==='inlaws'});
+  if(partner)id=partner.members[0]?.id||selfId;
+ }
+ setTimeout(function(){centerChartPerson(id)},12);
 }
 function markSelected(id){
  if(!byId(id))return;
@@ -1476,6 +1501,10 @@ $('fitTree').onclick=centerTree;
 $('zoomDownFloat').onclick=function(){setZoom(scale/1.25)};
 $('zoomUpFloat').onclick=function(){setZoom(scale*1.25)};
 $('zoomFitFloat').onclick=centerTree;
+$('zoomCenterFloat').onclick=centerChartHome;
+document.querySelectorAll('#chartScopeBar [data-chart-scope]').forEach(function(btn){
+ btn.onclick=function(){focusChartScope(this.dataset.chartScope)};
+});
 $('modeOverview').onclick=function(){switchTreeMode('overview')};
 $('modeChart').onclick=function(){switchTreeMode('chart')};
 $('treeSearchQuick').onclick=function(){menu(true);$('menuSearch').focus()};
