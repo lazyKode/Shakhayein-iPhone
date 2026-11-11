@@ -297,6 +297,7 @@ const mobileMembers=[
  {id:'m1',name:'Rajni Sharma',parents:[],spouses:['f1'],gender:'female',birth:''},
  {id:'f2',name:'Rajesh Gupta',parents:[],spouses:['m2'],gender:'male',birth:''},
  {id:'m2',name:'Savita Gupta',parents:[],spouses:['f2'],gender:'female',birth:''},
+ {id:'uncle',name:'Satish Sharma',parents:[],spouses:[],siblingOf:'f1',gender:'male',birth:'',deceased:true},
  {id:'self',name:'Alankar Sharma',parents:['f1','m1'],spouses:['wife'],gender:'male',birth:'1987-10-31'},
  {id:'wife',name:'Payal Gupta',parents:['f2','m2'],spouses:['self'],gender:'female',birth:'1989-08-21'}
 ];
@@ -315,17 +316,32 @@ const box=name=>{
 };
 try{
  assert(nd.querySelector('#tree').classList.contains('active'));
- const a=box('Deavinder Sharma'),b=box('Rajni Sharma'),c=box('Rajesh Gupta'),e=box('Savita Gupta'),selfBox=box('Alankar Sharma'),wifeBox=box('Payal Gupta');
+ const a=box('Deavinder Sharma'),b=box('Rajni Sharma'),u=box('Satish Sharma'),c=box('Rajesh Gupta'),e=box('Savita Gupta'),selfBox=box('Alankar Sharma'),wifeBox=box('Payal Gupta');
  assert.equal(a.y,b.y,'First couple must share one mobile row');
  assert.equal(c.y,e.y,'Second couple must share one mobile row');
- assert(c.y>a.y,'Different parent couples stack in readable rows');
+ assert(u.y>a.y,'Paternal uncle can occupy a second row within the Sharma family');
+ assert(c.y>u.y,'Satish Sharma must appear BEFORE the Gupta in-laws, regardless of insertion order');
  assert(selfBox.y>c.y,'Next generation starts below both parent couples');
  assert.equal(selfBox.y,wifeBox.y,'Spouses remain together');
  assert.equal(Math.abs(a.x-b.x),170,'Mobile couple spacing uses two readable columns');
  const mobileTreeWidth=parseFloat(nd.querySelector('#treeWorld').style.width);
  assert(mobileTreeWidth<=400,'Mobile two-column layout fits on iPhone screen without 4-way compression');
  assert(nd.querySelector('#treeWorld svg path'),'Family connections are drawn');
+ const paternal=nd.querySelector('.familyBranch.family-origin');
+ const inlaws=nd.querySelector('.familyBranch.family-inlaws');
+ const household=nd.querySelector('.familyBranch.family-household');
+ assert(paternal && inlaws && household,'Three distinct family groups must be visible');
+ assert(paternal.textContent.includes('Sharma Family'),'Paternal group must be labeled Sharma family');
+ assert(inlaws.textContent.includes('Gupta Family'),'In-laws group must be labeled Gupta family');
+ assert(paternal.textContent.includes('YOUR PARENTS'),'Paternal side is explained');
+ assert(inlaws.textContent.includes('SPOUSE'),'In-laws side is explained');
+ const py=parseFloat(paternal.style.top),ph=parseFloat(paternal.style.height),gy=parseFloat(inlaws.style.top);
+ assert(u.y>=py&&u.y<py+ph,'Satish must be inside Deavinder’s family group');
+ assert(gy>u.y,'In-law panel must start after Satish, not before');
+ assert(box('Satish Sharma').el.textContent.includes('Soul departed'),'Uncle life status preserved');
+ assert.equal(nd.querySelectorAll('.generationLabel').length,2,'Three family groups must remain two generations');
+
  assert(nd.querySelector('#appChrome #menuToggle'),'The menu remains in a distinct top chrome bar');
  nd.querySelector('#skipSplash').click();
- console.log('✓ iPhone 390px: stacked couple rows, readable cards and unobstructed header');
+ console.log('✓ iPhone 390px: paternal uncle grouped with Deavinder & Rajni before Gupta in-laws; distinct branch labels');
 }finally{narrowDom.window.close()}
