@@ -359,6 +359,10 @@ body.no-effects .forestPerson{animation:none}
 var KEY='kinship-family-v1', SETKEY='kinship-settings-v1', HISTORY='shakhayein-history-v2', SELF='shakhayein-self-id';
 var $=function(id){return document.getElementById(id)}, esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
 var people=[],history=[],selfId=localStorage.getItem(SELF)||'',selectedId=localStorage.getItem('shakhayein-selected-id')||'',scale=1,lastLayout={width:500,height:500},fitMode=true,relationshipFocusId='',generationLabels={},motionEnabled=true,visualEffects=true,splashTimer=null,treeMode=localStorage.getItem('shakhayein-tree-mode')==='chart'?'chart':'overview',returnTreeMode='overview';
+if(!localStorage.getItem('shakhayein-horizontal-forest-v1')){
+  treeMode='overview';localStorage.setItem('shakhayein-tree-mode','overview');
+  localStorage.setItem('shakhayein-horizontal-forest-v1','yes');
+}
 try{generationLabels=JSON.parse(localStorage.getItem('shakhayein-generation-labels-v1')||'{}')||{}}catch(e){generationLabels={}}
 motionEnabled=localStorage.getItem('shakhayein-menu-motion')!=='off';if(!motionEnabled)document.body.classList.add('no-animations');
 visualEffects=localStorage.getItem('shakhayein-visual-effects')!=='off';
@@ -925,8 +929,9 @@ function renderForestBranch(branch,model){
 function jumpForestBranch(id){
  var tree=Array.from(document.querySelectorAll('#forestRail [data-forest-id]')).find(function(x){return x.dataset.forestId===id});
  if(!tree)return;
- var pane=$('overviewViewport'),rail=$('forestRail');
- var targetX=tree.offsetLeft+(rail.offsetLeft||0)-16;
+ var pane=$('overviewViewport');
+ var treeBox=tree.getBoundingClientRect(),paneBox=pane.getBoundingClientRect();
+ var targetX=Math.max(0,(pane.scrollLeft||0)+treeBox.left-paneBox.left-16);
  if(typeof pane.scrollTo==='function')try{pane.scrollTo({left:targetX,behavior:motionEnabled?'smooth':'auto'})}catch(e){pane.scrollLeft=targetX}
  else pane.scrollLeft=targetX;
 }
@@ -949,7 +954,8 @@ function renderOverview(){
      }).join('')+'</div></div>';
  }).join('');
  var jump=model.branches.map(function(b,i){return '<button class="forestJump" data-forest-jump="'+esc(b.id)+'">'+(b.type==='origin'?'🌿':b.type==='inlaws'?'🌸':'🌳')+' '+esc(b.title)+'</button>'}).join('');
- var intro='<div class="forestIntro"><div><span class="forestKicker">SHAKHAYEIN · YOUR FAMILY LEGACY</span><h2>Two roots. One story.</h2>'+
+ var heading=model.branches.length>1?'Two families. One shared future.':'Every branch tells a story.';
+ var intro='<div class="forestIntro"><div><span class="forestKicker">SHAKHAYEIN · YOUR FAMILY LEGACY</span><h2>'+esc(heading)+'</h2>'+
    '<p>Each ancestral family has its own tree. Relatives from the same generation stay on one horizontal line. Swipe sideways to see other branches.</p></div><div class="forestCount">'+people.length+'</div></div>';
  out.innerHTML=intro+
   '<div class="forestJumpBar" aria-label="Switch family branch">'+jump+'</div>'+
