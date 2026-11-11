@@ -815,6 +815,14 @@ function modeLabelForPerson(p){
  if(!self)return '';
  if(self.parents.includes(p.id))return p.gender==='female'?'Your mother':p.gender==='male'?'Your father':'Your parent';
  if(self.spouses.includes(p.id))return 'Your partner';
+ var directParents=self.parents.map(byId).filter(Boolean);
+ for(var k=0;k<directParents.length;k++){
+  var parent=directParents[k];
+  if(areSiblings(p,parent)){
+   var side=parent.gender==='female'?'Maternal':'Paternal';
+   return side+' '+(p.gender==='male'?'uncle':p.gender==='female'?'aunt':'aunt / uncle');
+  }
+ }
  if(p.siblingOf&&byId(p.siblingOf)){
   var sibling=byId(p.siblingOf);
   return (p.gender==='male'?'Brother of ':p.gender==='female'?'Sister of ':'Sibling of ')+sibling.name.split(' ')[0];
@@ -953,13 +961,13 @@ function forestRowMembers(members,gen,level,reference){
 }
 function forestPersonCard(p,mode){
  var name=p.name.trim()||'Unnamed member',
-     birth=p.birth?new Date(p.birth+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'Birth date unknown',
+     birth=p.birth?new Date(p.birth+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):knownBirthYear(p)!==null?'Born around '+knownBirthYear(p):'Birth date unknown',
      initials=name.split(/\s+/).slice(0,2).map(function(n){return n[0]||''}).join('').toUpperCase(),
      role=modeLabelForPerson(p),
      deceased=isDeparted(p);
  return '<button type="button" class="forestPerson'+(p.id===selectedId?' chosen':'')+(deceased?' departed':'')+'" data-open="'+esc(p.id)+'" aria-label="'+esc(name)+'">'+
   '<span class="forestPersonPhoto">'+esc(initials)+'</span><span class="forestPersonInfo"><strong>'+esc(name)+'</strong>'+
-  '<small>'+esc(role)+'</small><span>'+esc(birth)+'</span><em>'+(deceased?'🕊 Soul departed':'● Living')+'</em></span></button>';
+  '<small>'+esc(role)+'</small><span>'+esc(birth)+'</span>'+(Number(p.birthOrder)>0?'<span class="forestRank">Sibling #'+esc(p.birthOrder)+'</span>':'')+'<em>'+(deceased?'🕊 Soul departed':'● Living')+'</em></span></button>';
 }
 function makeBranchGeometry(members,gen,ref,opts){
  var levels=Object.keys(gen).length?Math.max.apply(null,members.map(function(p){return gen[p.id]}).concat([0])):0;
@@ -1020,8 +1028,8 @@ function renderForestBranch(branch,model){
    paths+='<path class="forestToHousehold" d="M'+x+' '+y+' V'+(geo.height-9)+'" stroke="#93b69b" stroke-dasharray="5 5" fill="none"/>';
   }
  }
- var badge=branch.type==='origin'?'🌿':branch.type==='inlaws'?'🌸':'🌳',
-     source=branch.type==='origin'?'YOUR FAMILY':branch.type==='inlaws'?'YOUR SPOUSE’S FAMILY':'EXTENDED FAMILY',
+ var badge=branch.type==='origin'?'🌿':branch.type==='maternal'?'🌺':branch.type==='inlaws'?'🌸':'🌳',
+     source=branch.type==='origin'?'FATHER’S FAMILY':branch.type==='maternal'?'MOTHER’S FAMILY':branch.type==='inlaws'?'YOUR SPOUSE’S FAMILY':'EXTENDED FAMILY',
      anchor=branch.anchor?'<button class="forestDescendant" type="button" data-open="'+esc(branch.anchor.id)+'">↳ Continues to '+esc(branch.anchor.name)+'</button>':'';
  return '<section class="forestTree forest-'+esc(branch.type)+'" data-forest-family="'+esc(branch.type)+'" data-forest-id="'+esc(branch.id)+'" style="width:'+geo.width+'px">'+
    '<div class="forestTreeTop"><div class="forestTreeIcon">'+badge+'</div><div><span>'+source+'</span><h3>'+esc(branch.title)+'</h3><small>Independent ancestral tree · '+branch.members.length+' people</small></div></div>'+
@@ -1129,9 +1137,9 @@ function computeGenealogyChart(model,scope){
 }
 function chartMemberMarkup(p,x,y,zone){
  var birth=birthdayInfo(p);
- var summary=birth?'🎂 '+birth.date.toLocaleDateString(undefined,{month:'short',day:'numeric'}):p.birth?writtenDate(p.birth):'Birthday unknown';
+ var summary=birth?'🎂 '+birth.date.toLocaleDateString(undefined,{month:'short',day:'numeric'}):p.birth?writtenDate(p.birth):knownBirthYear(p)!==null?'Birth year '+knownBirthYear(p):'Birthday unknown';
  var name=p.name.trim()||'Unnamed',initials=name.split(/\s+/).slice(0,2).map(function(w){return w[0]||''}).join('').toUpperCase();
- var sibling=byId(p.siblingOf),role=sibling?(p.gender==='male'?'Brother of ':p.gender==='female'?'Sister of ':'Sibling of ')+sibling.name.split(' ')[0]:p.id===selfId?'This is me':'Tap for family details';
+ var role=modeLabelForPerson(p);if(!role||role==='Family member')role='Tap for family details';if(Number(p.birthOrder)>0)role+=' · Sibling #'+p.birthOrder;
  var departed=isDeparted(p);
  return '<button type="button" class="treeNode genePerson'+(p.id===selfId?' self':'')+(p.id===selectedId?' selected':'')+'" data-open="'+esc(p.id)+'" data-gene-zone="'+esc(zone||'')+'" style="left:'+x+'px;top:'+y+'px" aria-label="Open '+esc(name)+'">'+
    '<span class="geneAvatar">'+esc(initials)+'</span><span class="genePersonMain">'+
@@ -1239,7 +1247,7 @@ function renderTree(){
  section.classList.remove('route-mode');
  var layout=computeGenealogyChart(model,chartScope),lines=genealogyChartConnectors(layout);
  var worldW=layout.width,worldH=layout.height,background='',guides='',cards='',labels='';
- var colorIcon={origin:'🌿',household:'⌂',inlaws:'🌸',extended:'✦'};
+ var colorIcon={origin:'🌿',maternal:'🌺',household:'⌂',inlaws:'🌸',extended:'✦'};
  layout.zones.forEach(function(z){
   background+='<section class="chartLane chartLane-'+esc(z.type)+'" data-chart-family="'+esc(z.type)+'" style="left:'+z.x+'px;top:20px;width:'+z.width+'px;height:'+(worldH-36)+'px">'+
    '<div class="chartLaneHeader"><span class="chartLaneMark">'+(colorIcon[z.type]||'✦')+'</span><div class="chartLaneText"><strong>'+esc(z.title)+'</strong><span>'+esc(z.subtitle)+'</span></div>'+
