@@ -539,13 +539,38 @@ function renderTree(){
   ordered.forEach(function(p,i){sortValues[p.id]=i});
  }
  var maxCols=Math.max.apply(null,Object.keys(groups).map(function(k){return groups[k].length}).concat([1]));
- var cellW=176,margin=45,marginY=100,rowHeight=180,nodeWidth=160,nodeHeight=112;
- var width=Math.max(350,maxCols*cellW+margin*2),height=Math.max(320,(levels+1)*rowHeight+marginY+55);
+ var mobile=(outer.clientWidth||window.innerWidth||1024)<600;
+ var cellW=mobile?170:176,margin=mobile?18:45,marginY=mobile?82:100,rowHeight=mobile?166:180,nodeWidth=160,nodeHeight=112;
+ var shownCols=mobile?Math.min(maxCols,2):maxCols;
+ var width=Math.max(mobile?360:350,shownCols*cellW+margin*2);
+ var firstBandY={},totalHeight=marginY;
  for(var l=0;l<=levels;l++){
   var peopleAtLevel=groups[l]||[];
-  var offset=(width-peopleAtLevel.length*cellW)/2;
-  peopleAtLevel.forEach(function(p,i){nodes[p.id]={x:offset+i*cellW+15,y:marginY+l*rowHeight,p:p}});
+  firstBandY[l]=totalHeight;
+  if(!mobile){
+   var off=(width-peopleAtLevel.length*cellW)/2;
+   peopleAtLevel.forEach(function(p,i){nodes[p.id]={x:off+i*cellW+7,y:marginY+l*rowHeight,p:p}});
+   totalHeight=marginY+(l+1)*rowHeight;
+   continue;
+  }
+  // Two-column, vertical couple lanes on iPhone: a spouse is never split between lines.
+  var bands=[],line=[],seenMobile=new Set();
+  peopleAtLevel.forEach(function(p){
+   if(seenMobile.has(p.id))return;
+   var partner=peopleAtLevel.find(function(q){return p.spouses.includes(q.id)&&!seenMobile.has(q.id)&&p.id!==q.id});
+   var unit=partner?[p,partner]:[p];
+   if(line.length+unit.length>2){bands.push(line);line=[]}
+   unit.forEach(function(q){line.push(q);seenMobile.add(q.id)});
+  });
+  if(line.length)bands.push(line);
+  if(!bands.length)bands.push([]);
+  bands.forEach(function(band,bi){
+   var off=(width-band.length*cellW)/2;
+   band.forEach(function(p,i){nodes[p.id]={x:off+i*cellW+5,y:totalHeight+bi*rowHeight,p:p}});
+  });
+  totalHeight+=bands.length*rowHeight+23;
  }
+ var height=Math.max(mobile?380:320,totalHeight+45);
  var svg='<svg class="treeLines" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'">';
  // Marriage/partnership lines connect the two actual partners, regardless of insertion order.
  people.forEach(function(p){if(!nodes[p.id])return;
@@ -598,7 +623,7 @@ function renderTree(){
  }
  svg+='</svg>';
  var labels='';
- for(var j=0;j<=levels;j++){if(!groups[j]||!groups[j].length)continue;var key=generationKey(j,gen);labels+='<button type="button" data-gen="'+esc(key)+'" class="generationLabel" style="top:'+(marginY+j*rowHeight-35)+'px;left:8px">✎ '+esc(labelForGeneration(j,gen))+'</button>'}
+ for(var j=0;j<=levels;j++){if(!groups[j]||!groups[j].length)continue;var key=generationKey(j,gen);labels+='<button type="button" data-gen="'+esc(key)+'" class="generationLabel" style="top:'+(firstBandY[j]-35)+'px;left:8px">✎ '+esc(labelForGeneration(j,gen))+'</button>'}
  var cards=Object.keys(nodes).map(function(id){
   var n=nodes[id],p=n.p,d=birthdayInfo(p),isSelf=p.id===selfId;
   var summary=d?'🎂 '+d.date.toLocaleDateString(undefined,{month:'short',day:'numeric'}):p.birth?'Born '+writtenDate(p.birth):'Birthday unknown';
