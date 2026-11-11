@@ -221,6 +221,57 @@ body.no-effects .familyPerson{animation:none!important}
 .familyCards .familyPerson{min-height:128px}
 @media(min-width:740px){.familyCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.familyUnit.solo .familyPerson{width:50%}}
 @media(max-width:380px){.familyPerson .personName{font-size:13px}.familyPerson .personRole,.familyPerson .personDetail{font-size:11px}.familyUnit.solo .familyPerson{width:calc(50% - 3px)}}
+
+/* Two independent ancestral trees: NO vertical wrapping within a generation. */
+#tree .overviewViewport{overflow-x:auto!important;overflow-y:auto!important;background:#f8f7f2;padding:0 0 calc(95px + env(safe-area-inset-bottom))}
+.forestIntro{position:relative;display:flex;align-items:center;gap:12px;justify-content:space-between;padding:24px 20px 17px;max-width:620px}
+.forestKicker{font-size:10px;letter-spacing:.15em;color:#96794e;font-weight:850}
+.forestIntro h2{font-size:30px;line-height:1.15;color:#173e32;font-family:Georgia,serif;margin:8px 0 9px}
+.forestIntro p{color:#677c70;font-size:13px;max-width:355px;line-height:1.55}
+.forestCount{background:#e4efe4;border:1px solid #ccdece;color:#2b7350;font:28px Georgia,serif;width:53px;height:53px;border-radius:50%;display:grid;place-items:center;flex-shrink:0}
+.forestJumpBar{display:flex;gap:8px;padding:3px 16px 14px;width:max-content;min-width:100%}
+.forestJump{background:#fff;color:#30694f;border:1px solid #c3daca;border-radius:40px;padding:9px 14px;font-weight:750;font-size:12px;white-space:nowrap;min-height:37px;box-shadow:0 2px 8px #13301a12}
+.forestRail{display:flex;align-items:flex-start;gap:17px;width:max-content;padding:0 16px 14px}
+.forestTree{box-sizing:border-box;position:relative;border:1px solid #dbe5dd;border-radius:20px;background:#fff;box-shadow:0 8px 30px #1a3d2510;overflow:hidden;flex-shrink:0}
+.forestTree.forest-origin{border-top:5px solid #438b64}.forestTree.forest-inlaws{border-top:5px solid #c29665}.forestTree.forest-extended{border-top:5px solid #9f8ab6}
+.forestTreeTop{padding:17px 16px 12px;display:flex;gap:13px;align-items:center;color:#293f34}
+.forestTreeIcon{width:46px;height:46px;border-radius:15px;background:#e8f1e9;display:grid;place-items:center;font-size:26px}
+.forestTree.forest-inlaws .forestTreeIcon{background:#f7eee0}
+.forestTreeTop span{font-weight:850;letter-spacing:.11em;font-size:10px;color:#788f7d}
+.forestTreeTop h3{font:25px Georgia,serif;color:#203a2e;margin:3px 0}
+.forestTreeTop small{font-size:11px;color:#85958c}
+.forestBoard{position:relative;background:linear-gradient(#fbfdfb,#fff);overflow:hidden}
+.forestLines{position:absolute;inset:0;color:#7bac87;pointer-events:none;z-index:1}
+.forestTree.forest-inlaws .forestLines{color:#c7ad85}
+.forestGeneration{position:absolute;z-index:3;background:#f0f3eb;color:#5b7562;border:1px solid #dce4d8;border-radius:8px;padding:5px 10px;text-align:left;font-size:10px;letter-spacing:.06em;text-transform:uppercase;font-weight:800;white-space:nowrap}
+.forestPosition{position:absolute;width:150px;z-index:2}
+.forestPerson{width:100%;min-height:105px;display:flex;align-items:flex-start;gap:7px;padding:10px 8px;background:#fff;border:1px solid #d6dfd4;border-radius:13px;color:#233d2d;text-align:left;box-shadow:0 3px 10px #203b1c0b}
+.forestPerson.chosen{border:2px solid #d0a254;background:#fff9ed;box-shadow:0 0 0 3px #d0a25435}
+.forestPersonPhoto{width:30px;height:30px;flex:0 0 30px;border:1px solid #c4d9c5;border-radius:50%;background:#e3eee3;color:#367c58;font-size:11px;font-weight:850;display:grid;place-items:center}
+.forestPersonInfo{min-width:0;display:flex;flex-direction:column;gap:4px}
+.forestPersonInfo strong{font-size:12px;line-height:1.25;overflow-wrap:anywhere}
+.forestPersonInfo small{font-size:10px;line-height:1.2;color:#6f8576}
+.forestPersonInfo span{font-size:10px;color:#75887b}
+.forestPersonInfo em{font-size:10px;font-style:normal;font-weight:750;color:#3f8755}
+.forestPerson.departed .forestPersonInfo em{color:#a47b66}
+.forestTreeFooter{border-top:1px solid #ebf0e7;background:#f8fbf6;padding:12px 15px;display:flex;align-items:center;min-height:52px}
+.forestDescendant{background:#eef5eb;border:1px solid #cadbcc;color:#306f4d;border-radius:24px;padding:8px 11px;font-size:12px;font-weight:750}
+.forestTreeFooter>span{font-size:11px;color:#87968b}
+.forestHousehold{margin:0 16px 12px;padding:18px 16px 20px;min-width:max(360px,calc(100vw - 32px));width:max-content;box-sizing:border-box;background:#fff;border:1px solid #d3e0db;border-top:4px solid #83abaf;border-radius:19px;box-shadow:0 6px 22px #1737220d}
+.forestHouseTitle{display:flex;gap:12px;align-items:center;margin-bottom:15px;color:#23483d}
+.forestHouseTitle>span{width:46px;height:46px;background:#e7f1f0;border-radius:15px;display:grid;place-items:center;color:#467d7c;font-size:25px}
+.forestHouseTitle small{font-size:10px;font-weight:850;color:#758d85;letter-spacing:.13em}
+.forestHouseTitle h3{font:25px Georgia,serif;margin:2px 0 3px}
+.forestHouseTitle p{font-size:12px;color:#798c80;line-height:1.5;margin:0}
+.forestHouseRow{margin:8px 0 14px}
+.forestHouseGen{color:#72867b;font-size:10px;font-weight:800;letter-spacing:.07em;border:0;background:transparent;text-transform:uppercase;padding:7px 0}
+.forestHousePeople{display:flex;flex-wrap:nowrap;gap:9px;align-items:center;width:max-content}
+.forestHousePeople .forestPerson{width:150px;flex:0 0 150px}
+.forestMarriageHeart{display:grid;place-items:center;color:#b97f6c;border:1px solid #edcfbe;border-radius:50%;font-size:18px;background:#fff8ef;width:29px;height:29px;flex:0 0 29px;margin:0 -2px}
+.forestTip{font-size:11px;color:#8e988f;padding:7px 18px 22px;white-space:nowrap}
+body.visual-effects .forestPerson{animation:nodeArrive .4s both}
+body.no-effects .forestPerson{animation:none}
+
 </style></head>
 <body>
 <div class="appChrome" id="appChrome">
@@ -813,50 +864,69 @@ function makeBranchGeometry(members,gen,ref,opts){
  return {coords:coords,rows:rows,min:min,max:max,width:boardWidth,height:height,cw:cw,top:top,rowH:rowH,anchorLevel:anchorLevel};
 }
 
-function renderOverview(){
- var out=$('overviewViewport');
- if(!out)return;
- if(!people.length){
-  out.innerHTML='<div class="overviewEmpty"><div class="emptyTree">🌳</div><h2>Every family has a story.</h2><p>Start with your name, then add parents, siblings, and everyone you want to remember.</p><button type="button" data-start-tree>＋ Begin my family tree</button></div>';
-  return;
- }
- var gen=generations(),levels=Math.max.apply(null,Object.values(gen).concat([0])),html=
- '<div class="overviewHero"><div><div class="kicker">शाखाएँ · Your family chronicle</div><h2>Our family, together.</h2><p>Explore each branch by generation. Tap a person to see their story, relationships and birthdays.</p></div>'+
- '<span class="overviewCount" aria-label="'+people.length+' family members">'+people.length+'</span></div>';
- var shown=0;
- for(var lev=0;lev<=levels;lev++){
-  var generationPeople=people.filter(function(p){return gen[p.id]===lev});
-  if(!generationPeople.length)continue;
-  var branches=groupFamilyBranches(generationPeople,gen,lev);
-  html+='<section class="generationGroup" data-overview-generation="'+lev+'">'+
-   '<button class="generationGroupHeading" type="button" data-gen="'+esc(generationKey(lev,gen))+'" aria-label="Rename '+esc(labelForGeneration(lev,gen))+'">'+
-    '<span class="editPencil">✎</span> '+esc(labelForGeneration(lev,gen))+'</button>';
-  branches.forEach(function(branch){
-   var members=branch.people,memberIds=new Set(members.map(function(p){return p.id}));
-   var children=people.filter(function(p){return p.parents.some(function(id){return memberIds.has(id)})&&!memberIds.has(p.id)});
-   var cards=familyUnits(branch).map(function(unit){
-    var paired=unit.length===2,linkedAsSpouses=paired&&unit[0].spouses.includes(unit[1].id);
-    return '<div class="familyUnit'+(paired?' paired':' solo')+'"><div class="portraitRow">'+unit.map(familyOverviewCard).join('')+'</div>'+
-      (paired?'<span class="coupleKnot" aria-label="'+(linkedAsSpouses?'Partners':'Co-parents')+'">'+(linkedAsSpouses?'♥':'⋈')+'</span>':'')+'</div>';
-   }).join('');
-   var emoji=branch.type==='origin'?'🌿':branch.type==='inlaws'?'✧':branch.type==='household'?'⌂':'✦';
-   html+='<div class="branchSection" data-type="'+esc(branch.type)+'" data-overview-branch="'+esc(branch.id)+'">'+
-     '<div class="branchTop"><span class="branchMarker">'+emoji+'</span><div><h3>'+esc(branch.title)+'</h3><small>'+esc(branch.subtitle)+'</small></div>'+
-     '<span class="branchCount">'+members.length+'</span></div>'+
-     '<div class="familyCards">'+cards+'</div>';
-   if(children.length){
-    html+='<div class="familyBranchContinuations"><span>↳ Next generation</span>'+
-     children.slice(0,4).map(function(p){return '<button type="button" data-open="'+esc(p.id)+'">'+esc(p.name)+'</button>'}).join('')+
-     (children.length>4?'<span>+'+(children.length-4)+' more</span>':'')+
-     '</div>';
-   }
-   html+='</div>';shown++;
+
+function renderForestBranch(branch,model){
+ var geo=makeBranchGeometry(branch.members,model.gen,branch.anchor,{cardWidth:150,gap:12,minWidth:360,top:88,rowH:170}),
+     nodes=geo.coords,paths='',labels='',cards='';
+ branch.members.forEach(function(child){
+  var destination=nodes[child.id];if(!destination)return;
+  var parents=child.parents.filter(function(id){return nodes[id]}).map(function(id){return nodes[id]});
+  if(!parents.length)return;
+  var cy=destination.y,dx=destination.x+75;
+  var top=Math.max.apply(null,parents.map(function(p){return p.y+105}));
+  var py=top+16,pxs=parents.map(function(p){return p.x+75});
+  if(parents.length>1){
+   pxs.forEach(function(x){paths+='<path d="M'+x+' '+top+' V'+py+'"/>'});
+   paths+='<path d="M'+Math.min.apply(null,pxs)+' '+py+' H'+Math.max.apply(null,pxs)+'"/>';
+  }
+  var center=pxs.reduce(function(a,b){return a+b},0)/pxs.length;
+  paths+='<path d="M'+center+' '+(parents.length>1?py:top)+' C'+center+' '+(py+14)+' '+dx+' '+(cy-23)+' '+dx+' '+cy+'"/>';
+ });
+ var levels=Object.keys(geo.rows).map(Number).sort(function(a,b){return a-b});
+ levels.forEach(function(level){
+  var row=geo.rows[level];if(!row.length)return;
+  var y=geo.top+(level-geo.min)*geo.rowH-34;
+  labels+='<button type="button" class="forestGeneration" data-gen="'+esc(generationKey(level,model.gen))+'" style="top:'+y+'px;left:13px">'+esc(labelForGeneration(level,model.gen))+' ✎</button>';
+  row.forEach(function(person){var n=nodes[person.id];
+   cards+='<div class="forestPosition" style="left:'+n.x+'px;top:'+n.y+'px">'+forestPersonCard(person)+'</div>';
   });
-  html+='</section>';
- }
- html+='<div class="overviewTip">Family overview · '+shown+' branches · '+people.length+' people<br>Switch to Chart for a connected, zoomable view.</div>';
- out.innerHTML=html;
+ });
+ var badge=branch.type==='origin'?'🌿':branch.type==='inlaws'?'🌸':'🌳',
+     source=branch.type==='origin'?'YOUR FAMILY':branch.type==='inlaws'?'YOUR SPOUSE’S FAMILY':'EXTENDED FAMILY',
+     anchor=branch.anchor?'<button class="forestDescendant" type="button" data-open="'+esc(branch.anchor.id)+'">↳ Continues to '+esc(branch.anchor.name)+'</button>':'';
+ return '<section class="forestTree forest-'+esc(branch.type)+'" data-forest-family="'+esc(branch.type)+'" data-forest-id="'+esc(branch.id)+'" style="width:'+geo.width+'px">'+
+   '<div class="forestTreeTop"><div class="forestTreeIcon">'+badge+'</div><div><span>'+source+'</span><h3>'+esc(branch.title)+'</h3><small>Independent ancestral tree · '+branch.members.length+' people</small></div></div>'+
+   '<div class="forestBoard" style="width:'+geo.width+'px;height:'+geo.height+'px"><svg class="forestLines" aria-hidden="true" width="'+geo.width+'" height="'+geo.height+'"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">'+paths+'</g></svg>'+labels+cards+'</div>'+
+   '<div class="forestTreeFooter">'+(anchor||'<span>Tap any person to extend this branch</span>')+'</div></section>';
 }
+function renderOverview(){
+ var out=$('overviewViewport');if(!out)return;
+ if(!people.length){
+  out.innerHTML='<div class="overviewEmpty"><div class="emptyTree">🌳</div><h2>Every family has a story.</h2><p>Start with your name, then add parents, siblings, and everyone you want to remember.</p><button type="button" data-start-tree>＋ Begin my family tree</button></div>';return;
+ }
+ var model=familyForestModel(),gen=model.gen,
+     rail=model.branches.map(function(branch){return renderForestBranch(branch,model)}).join(''),
+     household=model.household.slice().sort(function(a,b){return (gen[a.id]||0)-(gen[b.id]||0)||a.name.localeCompare(b.name)}),
+     levels=Array.from(new Set(household.map(function(p){return gen[p.id]||0}))).sort(function(a,b){return a-b});
+ var genLabels=levels.map(function(lev){
+  var row=forestRowMembers(household,gen,lev,model.me);
+  var partners=model.partners.map(function(p){return p.id});
+  return '<div class="forestHouseRow" data-overview-generation="'+lev+'"><button class="forestHouseGen" type="button" data-gen="'+esc(generationKey(lev,gen))+'">'+esc(labelForGeneration(lev,gen))+' ✎</button>'+
+    '<div class="forestHousePeople">'+row.map(function(p,i){
+       var bridge=partners.includes(p.id)&&i>0?'<span class="forestMarriageHeart" aria-label="Connected by marriage">♥</span>':'';
+       return bridge+forestPersonCard(p);
+     }).join('')+'</div></div>';
+ }).join('');
+ var jump=model.branches.map(function(b,i){return '<button class="forestJump" data-forest-jump="'+esc(b.id)+'">'+(b.type==='origin'?'🌿':b.type==='inlaws'?'🌸':'🌳')+' '+esc(b.title)+'</button>'}).join('');
+ var intro='<div class="forestIntro"><div><span class="forestKicker">SHAKHAYEIN · YOUR FAMILY LEGACY</span><h2>Two roots. One story.</h2>'+
+   '<p>Each ancestral family has its own tree. Relatives from the same generation stay on one horizontal line. Swipe sideways to see other branches.</p></div><div class="forestCount">'+people.length+'</div></div>';
+ out.innerHTML=intro+
+  '<div class="forestJumpBar" aria-label="Switch family branch">'+jump+'</div>'+
+  '<div class="forestRail" id="forestRail">'+rail+'</div>'+
+  '<section class="forestHousehold" data-forest-family="household"><div class="forestHouseTitle"><span>♡</span><div><small>JOINED THROUGH MARRIAGE</small><h3>Our household</h3><p>Both parental trees remain separate. Your family grows from this shared branch.</p></div></div>'+genLabels+'</section>'+
+  '<div class="forestTip">↔ Swipe left and right to explore each family tree. Tap any person to add more relatives.</div>';
+}
+
 function applyTreeMode(){
  var family=treeMode==='overview',section=$('tree');
  if(!section)return;
