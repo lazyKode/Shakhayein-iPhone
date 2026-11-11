@@ -85,7 +85,7 @@ assert(!d.body.classList.contains('menu-open'));
 submit('Test Person');
 assert.equal(data().length,1);
 assert.equal(member('Test Person').birth,'','Unknown birth date must be allowed');
-assert(d.querySelector('#overviewViewport .forestPerson'),'Person should appear on the horizontal forest after saving');
+assert(d.querySelector('#overviewViewport .forestPerson'),'Person should appear on horizontal forest. JS errors: '+errors.join(' | ')+' | Family overview: '+d.querySelector('#overviewViewport').innerHTML.slice(0,450));
 assert(d.querySelector('.forestPerson[data-open="'+member('Test Person').id+'"]'),'Forest cards link to the correct person');
 click('[data-relative="father"]');
 submit('Father Example','15021956');
