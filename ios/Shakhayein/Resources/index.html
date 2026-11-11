@@ -1005,6 +1005,23 @@ function familyForestModel(){
   if(next.length===leftovers.length)break; // corrupt orphan relationships never hang app
   leftovers=next;
  }
+ // Show a COMPLETE lineage inside each selected ancestral tree:
+ // ancestors, their children/grandchildren, and the spouses of descendants.
+ // "Household" is shared by the father's, mother's and partner's selected
+ // trees, but a spouse's unrelated parents and siblings are NEVER imported.
+ // Keep ancestral IDs separate so family branches do not merge in storage.
+ branches.forEach(function(branch){
+  branch.ancestralIds=branch.members.map(function(p){return p.id});
+  if(!['origin','maternal','inlaws'].includes(branch.type))return;
+  var visible=new Set(branch.ancestralIds);
+  household.forEach(function(id){visible.add(id)});
+  // The person's other parent is a co-parent/spouse in the selected lineage,
+  // while their own ancestors remain exclusive to the other ancestral tree.
+  if((branch.type==='origin'||branch.type==='maternal')&&me){
+   ownParents.forEach(function(parent){visible.add(parent.id)});
+  }
+  branch.members=people.filter(function(p){return visible.has(p.id)});
+ });
  return {gen:gen,me:me,partners:partners,household:people.filter(function(p){return household.has(p.id)}),branches:branches};
 }
 
@@ -1157,7 +1174,9 @@ function renderForestBranch(branch,model){
  }
  var badge=branch.type==='origin'?'🌿':branch.type==='maternal'?'🌺':branch.type==='inlaws'?'🌸':'🌳',
      source=branch.type==='origin'?'FATHER’S FAMILY':branch.type==='maternal'?'MOTHER’S FAMILY':branch.type==='inlaws'?'YOUR SPOUSE’S FAMILY':'EXTENDED FAMILY',
-     anchor=branch.anchor?'<button class="forestDescendant" type="button" data-open="'+esc(branch.anchor.id)+'">↳ Continues to '+esc(branch.anchor.name)+'</button>':'';
+     anchor=branch.anchor&&branch.members.some(function(p){return p.id===branch.anchor.id})?
+   '<span>↳ Includes descendants, spouses and children · other family ancestors stay separate</span>':
+   branch.anchor?'<button class="forestDescendant" type="button" data-open="'+esc(branch.anchor.id)+'">↳ Continues to '+esc(branch.anchor.name)+'</button>':'';
  return '<section class="forestTree forest-'+esc(branch.type)+'" data-forest-family="'+esc(branch.type)+'" data-forest-id="'+esc(branch.id)+'" style="width:'+geo.width+'px">'+
    '<div class="forestTreeTop"><div class="forestTreeIcon">'+badge+'</div><div><span>'+source+'</span><h3>'+esc(branch.title)+'</h3><small>Independent ancestral tree · '+branch.members.length+' people</small></div></div>'+
    '<div class="forestBoard" style="width:'+geo.width+'px;height:'+geo.height+'px"><svg class="forestLines" aria-hidden="true" width="'+geo.width+'" height="'+geo.height+'"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">'+paths+'</g></svg>'+labels+cards+'</div>'+
@@ -1215,9 +1234,16 @@ function chooseFamily(id){
 }
 function familyForPerson(id){
  var model=familyForestModel();
+ // Keep the current ancestral view when the user taps a descendant or spouse.
+ // They belong to this branch AND to the shared household.
+ var current=familyChoices(model).find(function(choice){return choice.id===activeFamilyId});
+ if(current&&current.branch&&current.branch.members.some(function(p){return p.id===id}))return current.id;
+ if(current&&current.id==='gene-household'&&model.household.some(function(p){return p.id===id}))return current.id;
+ var blood=model.branches.find(function(b){return b.ancestralIds&&b.ancestralIds.includes(id)});
+ if(blood)return blood.id;
  if(model.household.some(function(p){return p.id===id}))return 'gene-household';
- var b=model.branches.find(function(x){return x.members.some(function(p){return p.id===id})});
- return b?b.id:'';
+ var other=model.branches.find(function(b){return b.members.some(function(p){return p.id===id})});
+ return other?other.id:'';
 }
 
 function renderOverview(){
