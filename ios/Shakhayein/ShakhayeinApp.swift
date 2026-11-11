@@ -139,10 +139,20 @@ private enum ReminderScheduler {
                 guard scheduled < 60, !member.name.isEmpty else { continue }
                 guard member.deceased != true && (member.death?.isEmpty ?? true) else { continue }
                 let parts = member.birth.split(separator:"-").compactMap { Int($0) }
-                guard parts.count == 3, (1...12).contains(parts[1]), (1...31).contains(parts[2]) else { continue }
+                // YYYY-MM-DD or --MM-DD (unknown birth year).
+                let month: Int
+                let day: Int
+                if member.birth.hasPrefix("--") && parts.count == 2 {
+                    month = parts[0]
+                    day = parts[1]
+                } else if parts.count == 3 {
+                    month = parts[1]
+                    day = parts[2]
+                } else { continue }
+                guard (1...12).contains(month), (1...31).contains(day) else { continue }
                 var birthday = DateComponents()
-                birthday.month = parts[1]
-                birthday.day = parts[2]
+                birthday.month = month
+                birthday.day = day
                 birthday.hour = 9
                 birthday.minute = 0
                 let birthdayContent = UNMutableNotificationContent()
