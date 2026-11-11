@@ -872,7 +872,7 @@ function makeBranchGeometry(members,gen,ref,opts){
  var levels=Object.keys(gen).length?Math.max.apply(null,members.map(function(p){return gen[p.id]}).concat([0])):0;
  var min=Math.min.apply(null,members.map(function(p){return gen[p.id]}).concat([0]));
  var anchorLevel=ref?gen[ref.id]:null;
- var max=anchorLevel!=null?Math.max(levels,anchorLevel):levels;
+ var max=levels; // The descendant link lives in the footer, not an empty extra generation.
  var rows={},widest=1;
  for(var lev=min;lev<=max;lev++){
   rows[lev]=forestRowMembers(members,gen,lev,ref);
@@ -918,6 +918,15 @@ function renderForestBranch(branch,model){
    cards+='<div class="forestPosition" style="left:'+n.x+'px;top:'+n.y+'px">'+forestPersonCard(person)+'</div>';
   });
  });
+ // A short stem points from recorded parents towards the shared household.
+ if(branch.anchor && branch.anchor.parents.length && !branch.members.some(function(p){return model.gen[p.id]>=model.gen[branch.anchor.id]})){
+  var parents=branch.anchor.parents.filter(function(id){return nodes[id]}).map(function(id){return nodes[id]});
+  if(parents.length){
+   var x=parents.reduce(function(total,n){return total+n.x+75},0)/parents.length;
+   var y=Math.max.apply(null,parents.map(function(n){return n.y+105}));
+   paths+='<path class="forestToHousehold" d="M'+x+' '+y+' V'+(geo.height-9)+'" stroke="#93b69b" stroke-dasharray="5 5" fill="none"/>';
+  }
+ }
  var badge=branch.type==='origin'?'🌿':branch.type==='inlaws'?'🌸':'🌳',
      source=branch.type==='origin'?'YOUR FAMILY':branch.type==='inlaws'?'YOUR SPOUSE’S FAMILY':'EXTENDED FAMILY',
      anchor=branch.anchor?'<button class="forestDescendant" type="button" data-open="'+esc(branch.anchor.id)+'">↳ Continues to '+esc(branch.anchor.name)+'</button>':'';
