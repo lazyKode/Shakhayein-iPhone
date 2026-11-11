@@ -163,7 +163,7 @@ let children=data().filter(p=>p.parents.includes(member('Father Example').id));
 assert.equal(children.length,6,'Six children total, not six additional');
 assert.equal(children.filter(p=>p.name.startsWith('Child ')).length,4,'Only four placeholders created');
 assert(children.filter(p=>p.name.startsWith('Child ')).every(p=>p.parents.includes(member('New Partner').id)));
-assert(d.querySelectorAll('.treeNode').length>=9);
+assert(d.querySelectorAll('.treeNode').length>=7,'Selected paternal family shows its members without also rendering maternal or household nodes');
 assert(d.querySelector('#treeWorld svg path'),'Parent joint is drawn');
 // Six-child generation is HORIZONTAL, not wrapped into extra rows.
 const newKids=children.filter(p=>p.name.startsWith('Child '));
