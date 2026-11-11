@@ -85,8 +85,8 @@ assert(!d.body.classList.contains('menu-open'));
 submit('Test Person');
 assert.equal(data().length,1);
 assert.equal(member('Test Person').birth,'','Unknown birth date must be allowed');
-assert(d.querySelector('#overviewViewport .familyPerson'),'Person should appear on the clean overview after saving');
-assert(d.querySelector('.familyPerson[data-open="'+member('Test Person').id+'"]'),'Overview cards link to the correct person');
+assert(d.querySelector('#overviewViewport .forestPerson'),'Person should appear on the horizontal forest after saving');
+assert(d.querySelector('.forestPerson[data-open="'+member('Test Person').id+'"]'),'Forest cards link to the correct person');
 click('[data-relative="father"]');
 submit('Father Example','15021956');
 assert.equal(member('Father Example').birth,'1956-02-15','Typed date normalized to ISO');
@@ -107,9 +107,9 @@ const father=positions('Father Example'),mother=positions('Mother Example'),me=p
 assert.equal(father.y,mother.y,'Parents share a generation');
 assert(father.y<me.y,'Parents are above child');
 assert.equal(me.y,brother.y,'Siblings share a generation');
-assert(d.querySelectorAll('#overviewViewport .generationGroup').length>=2,'Multiple generations should be visually separated in Family view');
-assert(d.querySelector('#overviewViewport .branchTop'),'Family branches need clear names and counts');
-assert(d.querySelector('#overviewViewport .familyBranchContinuations'),'Household should link to descendants without long crossing lines');
+assert(d.querySelector('#overviewViewport .forestGeneration')&&d.querySelector('#overviewViewport .forestHouseGen'),'Ancestor and household generations must be labeled');
+assert(d.querySelector('#overviewViewport .forestTreeTop'),'Separate ancestral trees must have names');
+assert(d.querySelector('#overviewViewport .forestDescendant'),'Ancestry links to the shared household without crossing the other family tree');
 assert(d.querySelector('#treeWorld svg path'),'Tree has visible connecting branches');
 const zoomBefore=parseInt(d.querySelector('#zoomLevel').textContent,10);
 click('#zoomUpFloat');
@@ -140,7 +140,7 @@ submit('New Partner');
 click('#closeModal');
 const partner=positions('New Partner');
 assert.equal(partner.y,positions('Father Example').y,'Spouse must share generation');
-assert.equal(Math.abs(partner.x-positions('Father Example').x),176,'Spouses must appear side by side');
+assert.equal(Math.abs(partner.x-positions('Father Example').x),177,'Spouses must occupy adjacent cards in the same generation');
 
 openMember('Father Example');
 click('[data-children]');
@@ -304,8 +304,8 @@ setTimeout(()=>{
 
 
 
-// Narrow iPhone viewport: two separate parent couples and their married children.
-// The view must keep the couples readable without squeezing four cards into a single row.
+// Seven-person reference family on a 390px iPhone: horizontal generations,
+ // separate Sharma and Gupta ancestry trees, one marriage household.
 const mobileMembers=[
  {id:'f1',name:'Deavinder Sharma',parents:[],spouses:['m1'],gender:'male',birth:''},
  {id:'m1',name:'Rajni Sharma',parents:[],spouses:['f1'],gender:'female',birth:''},
@@ -322,61 +322,71 @@ const narrowDom=makeWindow(win=>{
  win.localStorage.setItem('shakhayein-self-id','self');
 });
 const nd=narrowDom.window.document;
-const box=name=>{
- const person=mobileMembers.find(p=>p.name===name);
- const el=nd.querySelector('.treeNode[data-open="'+person.id+'"]');
- assert(el,'Mobile tree is missing '+name);
+function forestNode(name){
+ const p=mobileMembers.find(x=>x.name===name);
+ assert(p,'Unknown test person '+name);
+ const root=nd.querySelector('.forestPerson[data-open="'+p.id+'"]');
+ assert(root,'Missing forest person '+name);
+ return root;
+}
+function chartPos(name){
+ const p=mobileMembers.find(x=>x.name===name);
+ const el=nd.querySelector('.treeNode[data-open="'+p.id+'"]');
+ assert(el,'Missing chart person '+name);
  return {x:parseFloat(el.style.left),y:parseFloat(el.style.top),el};
-};
-try{
- assert(nd.querySelector('#tree').classList.contains('active'));
-assert(nd.querySelector('#tree').classList.contains('overview-mode'));
-const viewSections=nd.querySelectorAll('#overviewViewport .branchSection');
-assert.equal(viewSections.length,3,'Seven-person family must show exactly three distinct branch sections');
-assert.deepEqual(Array.from(viewSections).map(x=>x.getAttribute('data-type')),['origin','inlaws','household'],'Family overview follows paternal, in-law, household order');
-assert(viewSections[0].textContent.includes('Satish Sharma'),'Paternal uncle stays in first branch');
-assert(viewSections[1].textContent.includes('Gupta'),'Gupta in-laws have own branch');
-assert(viewSections[2].textContent.includes('Alankar'),'You and spouse appear together');
-assert(nd.querySelectorAll('#overviewViewport .familyPerson').length===7,'All people appear as tappable overview cards');
-assert(nd.querySelectorAll('#overviewViewport .familyUnit.paired').length===3,'Three partner pairs are visually grouped');
-assert(nd.querySelectorAll('#overviewViewport .coupleKnot').length===3,'Each couple has a subtle relationship connector');
-assert(nd.querySelector('#overviewViewport .familyUnit.solo .familyPerson[data-open="uncle"]'),'Satish is displayed as a centered sibling below his father’s couple');
-assert(nd.querySelector('#overviewViewport .familyBranchContinuations'),'Lineage continuation is visible and compact');
-const roleCard=nd.querySelector('#overviewViewport .familyPerson[data-open="uncle"]');
-assert(roleCard && roleCard.textContent.includes('Brother of'),'Uncle role visible without opening a modal');
-roleCard.click();
-assert(nd.querySelector('#modalWrap').classList.contains('open'),'Overview cards are interactive');nd.querySelector('#closeModal').click();
-nd.querySelector('#modeChart').click();
-assert(nd.querySelector('#tree').classList.contains('chart-mode'),'Chart button enters connected graphic view');
-nd.querySelector('#modeOverview').click();
-assert(nd.querySelector('#tree').classList.contains('overview-mode'),'Family button restores clean layout');
- const a=box('Deavinder Sharma'),b=box('Rajni Sharma'),u=box('Satish Sharma'),c=box('Rajesh Gupta'),e=box('Savita Gupta'),selfBox=box('Alankar Sharma'),wifeBox=box('Payal Gupta');
- assert.equal(a.y,b.y,'First couple must share one mobile row');
- assert.equal(c.y,e.y,'Second couple must share one mobile row');
- assert(u.y>a.y,'Paternal uncle can occupy a second row within the Sharma family');
- assert(c.y>u.y,'Satish Sharma must appear BEFORE the Gupta in-laws, regardless of insertion order');
- assert(selfBox.y>c.y,'Next generation starts below both parent couples');
- assert.equal(selfBox.y,wifeBox.y,'Spouses remain together');
- assert.equal(Math.abs(a.x-b.x),170,'Mobile couple spacing uses two readable columns');
- const mobileTreeWidth=parseFloat(nd.querySelector('#treeWorld').style.width);
- assert(mobileTreeWidth<=400,'Mobile two-column layout fits on iPhone screen without 4-way compression');
- assert(nd.querySelector('#treeWorld svg path'),'Family connections are drawn');
- const paternal=nd.querySelector('.familyBranch.family-origin');
- const inlaws=nd.querySelector('.familyBranch.family-inlaws');
- const household=nd.querySelector('.familyBranch.family-household');
- assert(paternal && inlaws && household,'Three distinct family groups must be visible');
- assert(paternal.textContent.includes('Sharma Family'),'Paternal group must be labeled Sharma family');
- assert(inlaws.textContent.includes('Gupta Family'),'In-laws group must be labeled Gupta family');
- assert(paternal.textContent.includes('YOUR PARENTS'),'Paternal side is explained');
- assert(inlaws.textContent.includes('SPOUSE'),'In-laws side is explained');
- const py=parseFloat(paternal.style.top),ph=parseFloat(paternal.style.height),gy=parseFloat(inlaws.style.top);
- assert(u.y>=py&&u.y<py+ph,'Satish must be inside Deavinder’s family group');
- assert(gy>u.y,'In-law panel must start after Satish, not before');
- assert(box('Satish Sharma').el.textContent.includes('Soul departed'),'Uncle life status preserved');
- assert(box('Satish Sharma').el.textContent.includes('Brother of Deavinder'),'Satish card must explicitly identify his relationship to Deavinder');
- assert.equal(nd.querySelectorAll('.generationLabel').length,2,'Three family groups must remain two generations');
-
- assert(nd.querySelector('#appChrome #menuToggle'),'The menu remains in a distinct top chrome bar');
+}
+try {
+ assert(nd.querySelector('#tree').classList.contains('overview-mode'),'Family forest is the default');
+ const trees=nd.querySelectorAll('#forestRail .forestTree');
+ assert.equal(trees.length,2,'Two distinct parental ancestor trees');
+ assert.equal(trees[0].dataset.forestFamily,'origin','My ancestral tree first');
+ assert.equal(trees[1].dataset.forestFamily,'inlaws','My wife’s ancestral tree second');
+ assert(trees[0].textContent.includes('Sharma Family'));
+ assert(trees[1].textContent.includes('Gupta Family'));
+ const firstMembers=Array.from(trees[0].querySelectorAll('.forestPerson')).map(el=>el.dataset.open);
+ const secondMembers=Array.from(trees[1].querySelectorAll('.forestPerson')).map(el=>el.dataset.open);
+ assert.deepEqual(new Set(firstMembers),new Set(['f1','m1','uncle']),'Paternal uncle remains in Sharma tree');
+ assert.deepEqual(new Set(secondMembers),new Set(['f2','m2']),'In-laws are a separate tree');
+ const personPosition=(tree,id)=>{
+   const el=tree.querySelector('.forestPosition:has(.forestPerson[data-open="'+id+'"])');
+   assert(el,'Missing positioned person '+id);
+   return {x:parseFloat(el.style.left),y:parseFloat(el.style.top)};
+ };
+ const father=personPosition(trees[0],'f1'),mother=personPosition(trees[0],'m1'),satish=personPosition(trees[0],'uncle');
+ const rajesh=personPosition(trees[1],'f2'),savita=personPosition(trees[1],'m2');
+ assert.equal(father.y,mother.y,'Parents must share the same horizontal generation row');
+ assert.equal(father.y,satish.y,'Satish must be alongside Deavinder (NOT on a lower row)');
+ assert(father.x<satish.x&&mother.x<satish.x,'Satish occupies same-row position after father and mother');
+ assert.equal(rajesh.y,savita.y,'Wife’s parents share one horizontal row in their OWN tree');
+ assert.equal(father.y,rajesh.y,'Across separate family trees the same generation is aligned');
+ const ownTreeWidth=parseFloat(trees[0].style.width),otherTreeWidth=parseFloat(trees[1].style.width);
+ assert(ownTreeWidth>390,'A long generation stays horizontal instead of wrapping on iPhone');
+ assert(otherTreeWidth>=340,'In-law branch has its own horizontal width');
+ assert(nd.querySelector('.forestRail'),'Forest is horizontally scrollable');
+ assert.equal(nd.querySelectorAll('.forestHousehold .forestPerson').length,2,'Household appears once, below both family trees');
+ assert(nd.querySelector('.forestHousehold').textContent.includes('Alankar Sharma'));
+ assert(nd.querySelector('.forestHousehold').textContent.includes('Payal Gupta'));
+ assert(nd.querySelector('.forestMarriageHeart'),'Marriage joins household, not ancestor trees');
+ assert.equal(nd.querySelectorAll('#overviewViewport .forestPerson').length,7,'No duplicated family member nodes');
+ assert(forestNode('Satish Sharma').textContent.includes('Brother of Deavinder'),'Uncle relationship preserved');
+ assert(forestNode('Satish Sharma').textContent.includes('Soul departed'));
+ assert(nd.querySelectorAll('.forestJump').length===2,'Separate tree jump shortcuts');
+ trees[1].querySelector('.forestPerson').click();
+ assert(nd.querySelector('#modalWrap').classList.contains('open'),'Ancestral cards open the profile');
+ nd.querySelector('#closeModal').click();
+ nd.querySelector('#modeChart').click();
+ assert(nd.querySelector('#tree').classList.contains('chart-mode'));
+ const familyZones=nd.querySelectorAll('.chartForestZone');
+ assert.equal(familyZones.length,3,'Chart contains Sharma, Gupta and household zones');
+ const chartParents=['Deavinder Sharma','Rajni Sharma','Satish Sharma','Rajesh Gupta','Savita Gupta'].map(chartPos);
+ assert(chartParents.every(p=>p.y===chartParents[0].y),'All generation-one members form one HORIZONTAL level, including in-laws');
+ const selfBox=chartPos('Alankar Sharma'),wifeBox=chartPos('Payal Gupta');
+ assert.equal(selfBox.y,wifeBox.y,'Marriage partners share one generation');
+ assert(selfBox.y>chartParents[0].y,'Children below ancestors in chart');
+ assert(Math.abs(selfBox.x-wifeBox.x)===177,'Partners occupy adjacent cards in household chart zone');
+ assert(chartPos('Satish Sharma').x>chartPos('Rajni Sharma').x,'Satish does not drop below the Gupta parents');
+ nd.querySelector('#modeOverview').click();
+ assert(nd.querySelector('#tree').classList.contains('overview-mode'));
  nd.querySelector('#skipSplash').click();
- console.log('✓ iPhone 390px: paternal uncle grouped with Deavinder & Rajni before Gupta in-laws; distinct branch labels');
-}finally{narrowDom.window.close()}
+ console.log('✓ Seven-person iPhone layout: horizontal generations, two independent ancestor trees, shared marriage household');
+}finally { narrowDom.window.close() }
