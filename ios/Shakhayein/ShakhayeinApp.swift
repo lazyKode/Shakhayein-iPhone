@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 @main
 struct ShakhayeinApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
-    var body: some Scene { WindowGroup { FamilyWebView().ignoresSafeArea(edges: .bottom) } }
+    var body: some Scene { WindowGroup { FamilyWebView().ignoresSafeArea().preferredColorScheme(.dark) } }
 }
 
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
