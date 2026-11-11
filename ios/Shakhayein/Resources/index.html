@@ -559,8 +559,12 @@ function focusMember(id){
  menu(false);nav('tree');markSelected(id);
  setTimeout(function(){
   if(treeMode==='overview'){
-   var card=Array.from($('overviewViewport').querySelectorAll('.familyPerson')).find(function(el){return el.dataset.open===id});
-   if(card&&typeof card.scrollIntoView==='function')card.scrollIntoView({block:'center',behavior:motionEnabled?'smooth':'auto'});
+   var card=Array.from($('overviewViewport').querySelectorAll('.forestPerson')).find(function(el){return el.dataset.open===id});
+   if(card){
+    var pane=$('overviewViewport'),pos=card.getBoundingClientRect(),paneBox=pane.getBoundingClientRect();
+    if(typeof pane.scrollBy==='function')pane.scrollBy({left:pos.left-paneBox.left-pane.clientWidth/2,top:pos.top-paneBox.top-pane.clientHeight/2,behavior:motionEnabled?'smooth':'auto'});
+    else if(typeof card.scrollIntoView==='function')card.scrollIntoView({block:'center',inline:'center'});
+   }
   }else centerSelected();
   showProfile(id);
  },30);
@@ -792,6 +796,15 @@ function familyForestModel(){
    ids.add(id);
    bloodNeighbors(byId(id)).forEach(function(x){if(!ids.has(x))queue.push(x)});
   }
+  // Keep spouses of blood relatives in this side's tree without importing
+  // the spouse's *own* parents. Only the central marriage joins ancestral sides.
+  var bloodMembers=Array.from(ids);
+  bloodMembers.forEach(function(id){
+   var person=byId(id);if(!person)return;
+   person.spouses.forEach(function(sid){
+    if(byId(sid)&&!blocked.has(sid)&&!used.has(sid))ids.add(sid);
+   });
+  });
   return ids;
  }
  var assigned=new Set(household),branches=[];
@@ -909,6 +922,14 @@ function renderForestBranch(branch,model){
    '<div class="forestBoard" style="width:'+geo.width+'px;height:'+geo.height+'px"><svg class="forestLines" aria-hidden="true" width="'+geo.width+'" height="'+geo.height+'"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">'+paths+'</g></svg>'+labels+cards+'</div>'+
    '<div class="forestTreeFooter">'+(anchor||'<span>Tap any person to extend this branch</span>')+'</div></section>';
 }
+function jumpForestBranch(id){
+ var tree=Array.from(document.querySelectorAll('#forestRail [data-forest-id]')).find(function(x){return x.dataset.forestId===id});
+ if(!tree)return;
+ var pane=$('overviewViewport'),rail=$('forestRail');
+ var targetX=tree.offsetLeft+(rail.offsetLeft||0)-16;
+ if(typeof pane.scrollTo==='function')try{pane.scrollTo({left:targetX,behavior:motionEnabled?'smooth':'auto'})}catch(e){pane.scrollLeft=targetX}
+ else pane.scrollLeft=targetX;
+}
 function renderOverview(){
  var out=$('overviewViewport');if(!out)return;
  if(!people.length){
@@ -951,7 +972,11 @@ function switchTreeMode(mode){
  if(mode!=='overview'&&mode!=='chart')return;
  treeMode=mode;localStorage.setItem('shakhayein-tree-mode',mode);
  applyTreeMode();
- if(mode==='chart')setTimeout(centerTree,0);
+ if(mode==='chart')setTimeout(function(){
+  // Horizontal swiping is preferable to shrinking a large family to unreadable cards.
+  scale=(window.innerWidth||390)<600?.82:.95;fitMode=false;updatePanSize();
+  $('treeViewport').scrollLeft=0;$('treeViewport').scrollTop=0;
+ },0);
 }
 
 
@@ -1080,7 +1105,7 @@ function centerSelected(){
 function markSelected(id){
  if(!byId(id))return;
  selectedId=id;localStorage.setItem('shakhayein-selected-id',id);
- document.querySelectorAll('.treeNode,.familyPerson').forEach(function(node){node.classList.toggle('selected',node.dataset.open===id)});
+ document.querySelectorAll('.treeNode,.familyPerson,.forestPerson').forEach(function(node){node.classList.toggle('selected',node.dataset.open===id);node.classList.toggle('chosen',node.dataset.open===id)});
  updateSelectedChip();
 }
 function updateSelectedChip(){
@@ -1263,8 +1288,8 @@ function download(name,content,type){var b=new Blob([content],{type:type||'appli
 function backup(){download('Shakhayein-Family-Archive.json',JSON.stringify({format:'shakhayein-archive-v2',version:2,people:people,history:history,selfId:selfId,selectedId:selectedId,generationLabels:generationLabels,menuAnimations:motionEnabled,treeMode:treeMode,settings:JSON.parse(localStorage.getItem(SETKEY)||'{}')},null,2),'application/json')}
 function ics(){var lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Shakhayein//Family Birthdays//EN'];people.forEach(function(p){var b=birthdayInfo(p);if(!b)return;var q=p.birth.split('-');lines.push('BEGIN:VEVENT','UID:'+p.id+'@shakhayein','DTSTART;VALUE=DATE:'+b.date.getFullYear()+q[1]+q[2],'RRULE:FREQ=YEARLY','SUMMARY:'+p.name.replace(/[,;\\\n]/g,' ')+' birthday','BEGIN:VALARM','TRIGGER:-P'+($('lead').value||'7')+'D','ACTION:DISPLAY','DESCRIPTION:Family birthday reminder','END:VALARM','END:VEVENT')});lines.push('END:VCALENDAR');download('Shakhayein-Family-Birthdays.ics',lines.join('\r\n'),'text/calendar')}
 function askNotification(){if(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.shakhayein){window.webkit.messageHandlers.shakhayein.postMessage({kind:'permission'});alert('When iOS asks, allow notifications for Shakhayein.')}else if('Notification'in window){Notification.requestPermission().then(function(p){alert('Notification permission: '+p+'. For reminders when the app is closed, use Calendar export.')})}else alert('For background reminders, export the birthday calendar.')}
-document.body.addEventListener('click',function(e){var t=e.target.closest('[data-view],[data-nav],[data-open],[data-relation],[data-relative],[data-edit],[data-self],[data-delete],[data-hist],[data-branch-history],[data-children],[data-jump],[data-start-tree],[data-gen],[data-full-tree],[data-rel-view]');if(!t)return;
- if(t.hasAttribute('data-start-tree'))openSetup();else if(t.hasAttribute('data-full-tree'))showFullTree();else if(t.dataset.relView)viewRelationship(t.dataset.relView);else if(t.hasAttribute('data-gen'))editGeneration(t.dataset.gen);else if(t.dataset.jump)focusMember(t.dataset.jump);else if(t.dataset.view)nav(t.dataset.view);else if(t.dataset.nav)nav(t.dataset.nav);else if(t.dataset.open)showProfile(t.dataset.open);else if(t.dataset.relation){if(!byId(selfId)){openSetup();return}addForm(t.dataset.relation,selfId,null)}else if(t.dataset.relative){addForm(t.dataset.relative,t.dataset.to,null)}else if(t.dataset.edit){addForm('',null,t.dataset.edit)}else if(t.dataset.self){selfId=t.dataset.self;localStorage.setItem(SELF,selfId);save();showProfile(selfId)}else if(t.dataset.children){childCountForm(t.dataset.children)}else if(t.dataset.branchHistory){historyForm(null,t.dataset.branchHistory)}else if(t.dataset.hist){historyForm(t.dataset.hist,null)}else if(t.dataset.delete){confirmDeleteMember(t.dataset.delete)}
+document.body.addEventListener('click',function(e){var t=e.target.closest('[data-view],[data-nav],[data-open],[data-relation],[data-relative],[data-edit],[data-self],[data-delete],[data-hist],[data-branch-history],[data-children],[data-jump],[data-forest-jump],[data-start-tree],[data-gen],[data-full-tree],[data-rel-view]');if(!t)return;
+ if(t.hasAttribute('data-start-tree'))openSetup();else if(t.hasAttribute('data-full-tree'))showFullTree();else if(t.dataset.relView)viewRelationship(t.dataset.relView);else if(t.hasAttribute('data-gen'))editGeneration(t.dataset.gen);else if(t.dataset.forestJump)jumpForestBranch(t.dataset.forestJump);else if(t.dataset.jump)focusMember(t.dataset.jump);else if(t.dataset.view)nav(t.dataset.view);else if(t.dataset.nav)nav(t.dataset.nav);else if(t.dataset.open)showProfile(t.dataset.open);else if(t.dataset.relation){if(!byId(selfId)){openSetup();return}addForm(t.dataset.relation,selfId,null)}else if(t.dataset.relative){addForm(t.dataset.relative,t.dataset.to,null)}else if(t.dataset.edit){addForm('',null,t.dataset.edit)}else if(t.dataset.self){selfId=t.dataset.self;localStorage.setItem(SELF,selfId);save();showProfile(selfId)}else if(t.dataset.children){childCountForm(t.dataset.children)}else if(t.dataset.branchHistory){historyForm(null,t.dataset.branchHistory)}else if(t.dataset.hist){historyForm(t.dataset.hist,null)}else if(t.dataset.delete){confirmDeleteMember(t.dataset.delete)}
 });
 $('topAdd').onclick=$('treeAdd').onclick=$('peopleAdd').onclick=$('otherBtn').onclick=function(){addForm('',selfId||selectedId,null)};
 $('selfBtn').onclick=function(){if(byId(selfId))showProfile(selfId);else openSetup()};
