@@ -442,7 +442,7 @@ visualEffects=localStorage.getItem('shakhayein-visual-effects')!=='off';
 document.body.classList.toggle('visual-effects',visualEffects);
 document.body.classList.toggle('no-effects',!visualEffects);
 function uid(){return 'p'+Math.random().toString(36).slice(2,10)+Date.now().toString(36)}
-function norm(p){return {id:String(p.id||uid()),name:String(p.name||''),birth:String(p.birth||''),nickname:String(p.nickname||''),parents:Array.isArray(p.parents)?p.parents.slice(0,2):[],spouses:Array.isArray(p.spouses)?p.spouses:[],notes:String(p.notes||''),gender:p.gender||'',village:p.village||'',district:p.district||'',state:p.state||'',gotra:p.gotra||'',birthplace:p.birthplace||'',occupation:p.occupation||'',education:p.education||'',marriage:p.marriage||'',death:p.death||'',source:p.source||'',siblingOf:p.siblingOf||'',birthYear:p.birthYear||'',birthOrder:p.birthOrder||'',deceased:!!(p.deceased||p.death)}}
+function norm(p){return {id:String(p.id||uid()),name:String(p.name||''),birth:String(p.birth||''),nickname:String(p.nickname||''),parents:Array.isArray(p.parents)?p.parents.slice(0,2):[],spouses:Array.isArray(p.spouses)?p.spouses:[],notes:String(p.notes||''),gender:p.gender||'',village:p.village||'',district:p.district||'',state:p.state||'',gotra:p.gotra||'',birthplace:p.birthplace||'',occupation:p.occupation||'',education:p.education||'',marriage:p.marriage||'',death:p.death||'',source:p.source||'',siblingOf:p.siblingOf||'',birthYear:p.birthYear||'',birthOrder:p.birthOrder||'',approxAge:p.approxAge||'',ageAsOfYear:p.ageAsOfYear||'',deceased:!!(p.deceased||p.death)}}
 try{var old=JSON.parse(localStorage.getItem(KEY)||'[]');people=Array.isArray(old)?old.map(norm):[]}catch(e){}
 try{var h=JSON.parse(localStorage.getItem(HISTORY)||'[]');history=Array.isArray(h)?h:[]}catch(e){}
 if(!selfId&&people.length===1){selfId=people[0].id;localStorage.setItem(SELF,selfId)}
@@ -944,6 +944,61 @@ function familyForestModel(){
   leftovers=next;
  }
  return {gen:gen,me:me,partners:partners,household:people.filter(function(p){return household.has(p.id)}),branches:branches};
+}
+
+/* Age and birth dates are optional. Approximate age never becomes a fake DOB.
+   Updating age, birth year or DOB immediately recalculates sibling positions. */
+function knownBirthYear(p){
+ if(p.birth&&/^\d{4}-\d{2}-\d{2}$/.test(p.birth))return Number(p.birth.slice(0,4));
+ var yr=Number(p.birthYear);
+ if(p.birthYear!==''&&Number.isInteger(yr)&&yr>=1000&&yr<=3000)return yr;
+ var age=Number(p.approxAge);
+ if(p.approxAge!==''&&Number.isInteger(age)&&age>=0&&age<=125){
+  var referenceYear=Number(p.ageAsOfYear)||(new Date()).getFullYear();
+  if(isDeparted(p)){
+   if(p.death&&/^\d{4}-\d{2}-\d{2}$/.test(p.death))referenceYear=Number(p.death.slice(0,4));
+   else return null;
+  }
+  return referenceYear-age;
+ }
+ return null;
+}
+function ageOrder(a,b){
+ var ya=knownBirthYear(a),yb=knownBirthYear(b);
+ // A verified birth date/year wins when comparing two known ages.
+ if(ya!==null&&yb!==null){
+  if(ya!==yb)return ya-yb;
+  if(a.birth&&b.birth&&a.birth!==b.birth)return a.birth.localeCompare(b.birth);
+ }
+ var ra=Number(a.birthOrder),rb=Number(b.birthOrder);
+ var hasA=a.birthOrder!==''&&Number.isInteger(ra)&&ra>0;
+ var hasB=b.birthOrder!==''&&Number.isInteger(rb)&&rb>0;
+ if(hasA&&hasB&&ra!==rb)return ra-rb;
+ if(ya!==null&&yb===null)return -1;
+ if(yb!==null&&ya===null)return 1;
+ if(hasA&&!hasB)return -1;
+ if(hasB&&!hasA)return 1;
+ return 0; // no guess when both ages are unknown
+}
+function areSiblings(a,b){
+ if(!a||!b||a.id===b.id)return false;
+ return a.siblingOf===b.id||b.siblingOf===a.id||
+  !!(a.parents&&b.parents&&a.parents.some(function(id){return b.parents.includes(id)}));
+}
+function siblingCohorts(members){
+ var cohorts=[],visited=new Set();
+ members.forEach(function(p){
+  if(visited.has(p.id))return;
+  var queue=[p],group=[],ids=new Set();
+  for(var i=0;i<queue.length;i++){
+   var q=queue[i];
+   if(ids.has(q.id))continue;ids.add(q.id);group.push(q);
+   members.forEach(function(other){if(!ids.has(other.id)&&areSiblings(q,other))queue.push(other)});
+  }
+  group.forEach(function(q){visited.add(q.id)});
+  cohorts.push(group);
+ });
+ return cohorts;
 }
 
 function forestRowMembers(members,gen,level,reference){
