@@ -539,7 +539,7 @@ function parseDate(value){
  // --MM-DD is the lossless representation for a birthday without a birth year.
  var short=text.match(/^--(\d{1,2})-(\d{1,2})$/);
  if(!short)short=text.match(/^(\d{1,2})[\/.\-](\d{1,2})$/);
- if(!short&&/^\d{4}$/.test(text))short=[text,text.slice(2),text.slice(0,2)];
+ if(!short&&/^\d{4}$/.test(text))short=[text,text.slice(0,2),text.slice(2)];
  if(short){
   var month=Number(short[1]),day=Number(short[2]);
   if(month<1||month>12||day<1||day>31)return null;
