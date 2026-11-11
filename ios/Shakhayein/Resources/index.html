@@ -133,7 +133,7 @@ body.no-effects .splashProgress i{animation:none!important;transform:scaleX(1)}
 </style></head>
 <body>
 <div class="appChrome" id="appChrome">
- <div class="chromeBrand" aria-label="Shakhayein family tree"><span class="chromeGlyph">🌳</span><div class="chromeWords"><strong>Shakhayein</strong><small>OUR FAMILY ROOTS</small></div></div>
+ <div class="chromeBrand" aria-label="Shakhayein family tree"><span class="chromeGlyph">🌳</span><div class="chromeWords"><strong>Shakhayein</strong><small id="chromeSubtitle">OUR FAMILY ROOTS</small></div></div>
  <button class="floatingMenu" id="menuToggle" aria-label="Open Shakhayein menu" aria-expanded="false">☰ <span>Menu</span></button>
 </div>
 <div class="menuBackdrop" id="menuBackdrop"></div><div class="shell"><header class="top"><div class="brand"><span class="brandmark">🌳</span><div><div class="brandname">Shakhayein</div><div class="sub">शाखाएँ · Our family's living history</div></div></div><div class="topRight"><button class="btn slim" id="backupBtn">↥ <span class="desktopText">Export backup</span></button><button class="btn primary slim" id="topAdd">+ Add person</button></div></header>
@@ -198,9 +198,12 @@ body.no-effects .splashProgress i{animation:none!important;transform:scaleX(1)}
 (function(){'use strict';
 var KEY='kinship-family-v1', SETKEY='kinship-settings-v1', HISTORY='shakhayein-history-v2', SELF='shakhayein-self-id';
 var $=function(id){return document.getElementById(id)}, esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
-var people=[],history=[],selfId=localStorage.getItem(SELF)||'',selectedId=localStorage.getItem('shakhayein-selected-id')||'',scale=1,lastLayout={width:500,height:500},fitMode=true,relationshipFocusId='',generationLabels={},motionEnabled=true;
+var people=[],history=[],selfId=localStorage.getItem(SELF)||'',selectedId=localStorage.getItem('shakhayein-selected-id')||'',scale=1,lastLayout={width:500,height:500},fitMode=true,relationshipFocusId='',generationLabels={},motionEnabled=true,visualEffects=true,splashTimer=null;
 try{generationLabels=JSON.parse(localStorage.getItem('shakhayein-generation-labels-v1')||'{}')||{}}catch(e){generationLabels={}}
 motionEnabled=localStorage.getItem('shakhayein-menu-motion')!=='off';if(!motionEnabled)document.body.classList.add('no-animations');
+visualEffects=localStorage.getItem('shakhayein-visual-effects')!=='off';
+document.body.classList.toggle('visual-effects',visualEffects);
+document.body.classList.toggle('no-effects',!visualEffects);
 function uid(){return 'p'+Math.random().toString(36).slice(2,10)+Date.now().toString(36)}
 function norm(p){return {id:String(p.id||uid()),name:String(p.name||''),birth:String(p.birth||''),nickname:String(p.nickname||''),parents:Array.isArray(p.parents)?p.parents.slice(0,2):[],spouses:Array.isArray(p.spouses)?p.spouses:[],notes:String(p.notes||''),gender:p.gender||'',village:p.village||'',district:p.district||'',state:p.state||'',gotra:p.gotra||'',birthplace:p.birthplace||'',occupation:p.occupation||'',education:p.education||'',marriage:p.marriage||'',death:p.death||'',source:p.source||'',siblingOf:p.siblingOf||'',deceased:!!(p.deceased||p.death)}}
 try{var old=JSON.parse(localStorage.getItem(KEY)||'[]');people=Array.isArray(old)?old.map(norm):[]}catch(e){}
@@ -351,6 +354,24 @@ function showFullTree(){
  relationshipFocusId='';fitMode=true;nav('tree');setTimeout(centerSelected,20);
 }
 
+function hideSplash(){
+ if(splashTimer!==null){clearTimeout(splashTimer);splashTimer=null}
+ $('appSplash').classList.add('hidden');
+}
+function playSplash(){
+ if(splashTimer!==null)clearTimeout(splashTimer);
+ var overlay=$('appSplash'),prefersReduced=typeof window.matchMedia==='function'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ if(!visualEffects||prefersReduced){hideSplash();return}
+ overlay.classList.add('hidden');
+ // Removing the animation nodes and adding a copy replays growth on repeat launches.
+ var content=overlay.querySelector('.splashContent');
+ var copy=content.cloneNode(true);
+ content.replaceWith(copy);
+ $('skipSplash').onclick=hideSplash;
+ overlay.classList.remove('hidden');
+ splashTimer=setTimeout(hideSplash,2800);
+}
+
 function menu(open){
  document.body.classList.toggle('menu-open',!!open);
  $('menuToggle').setAttribute('aria-expanded',open?'true':'false');
@@ -478,7 +499,7 @@ function generations(){
 
 function card(p){var d=birthdayInfo(p),parents=p.parents.map(byId).filter(Boolean).map(function(x){return x.name}).join(' & ');return '<button class="person" data-open="'+esc(p.id)+'"><span class="avatar">'+esc(p.name.trim().slice(0,1).toUpperCase()||'•')+'</span><span class="grow"><strong>'+esc(p.name)+'</strong><small>'+esc([p.village,parents?'Parents: '+parents:''].filter(Boolean).join(' · ')||'Tap to view family history')+'</small><span class="personLife'+(isDeparted(p)?' departed':'')+'">'+esc(lifeLabel(p))+'</span></span><span class="muted">'+(d?'🎂 '+d.date.toLocaleDateString(undefined,{month:'short',day:'numeric'}):'›')+'</span></button>'}
 function render(){var g=generations(),bs=birthdays(),number=Math.max.apply(null,Object.values(g).concat([-1]))+1;
- $('personCount').textContent=people.length;$('generationCount').textContent=people.length?number:0;$('nextBirthday').textContent=bs.length?bs[0].b.days+'d':'—';
+ $('personCount').textContent=people.length;$('chromeSubtitle').textContent=people.length?people.length+' FAMILY MEMBERS · '+number+' GENERATIONS':'OUR FAMILY ROOTS';$('generationCount').textContent=people.length?number:0;$('nextBirthday').textContent=bs.length?bs[0].b.days+'d':'—';
  $('homeBirthdays').innerHTML=bs.length?bs.slice(0,4).map(function(x){return '<div class="birthday"><span><strong>'+esc(x.p.name)+'</strong><div class="muted">'+x.b.date.toLocaleDateString(undefined,{month:'long',day:'numeric'})+' · Turning '+x.b.age+'</div></span><span class="chip">'+(x.b.days===0?'Today!':x.b.days+' days')+'</span></div>'}).join(''):'<div class="empty">Add family birthdays to see reminders here.</div>';
  var q=$('search').value.toLowerCase().trim(),matches=q?matchingMembers(q):people.slice();
  $('peopleList').innerHTML=matches.length?matches.map(card).join(''):'<div class="empty">No people yet. Add your first family member.</div>';
@@ -828,6 +849,10 @@ $('menuGenerations').onclick=editGenerationList;
 $('menuClosest').onclick=closestRelativeWizard;
 $('menuPaste').onclick=pastedRelativeWizard;
 $('menuAnimations').checked=motionEnabled;
+$('visualEffects').checked=visualEffects;
+$('visualEffects').onchange=function(){visualEffects=!!this.checked;localStorage.setItem('shakhayein-visual-effects',visualEffects?'on':'off');document.body.classList.toggle('visual-effects',visualEffects);document.body.classList.toggle('no-effects',!visualEffects);if(!visualEffects)hideSplash()};
+$('replaySplash').onclick=function(){menu(false);playSplash()};
+$('skipSplash').onclick=hideSplash;
 $('menuAnimations').onchange=function(){motionEnabled=!!this.checked;localStorage.setItem('shakhayein-menu-motion',motionEnabled?'on':'off');document.body.classList.toggle('no-animations',!motionEnabled)};
 var pinchStart=null;
 $('treeViewport').addEventListener('touchstart',function(e){if(e.touches.length===2){var a=e.touches[0],b=e.touches[1];pinchStart={distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),scale:scale};}},{passive:true});
@@ -853,6 +878,7 @@ $('birthdayWrap').onclick=function(e){if(e.target===this)this.classList.remove('
 
 render();
 setTimeout(centerTree,70);
+playSplash();
 setTimeout(showUpcomingBirthdays,250);
 })();
 </script></body></html>
