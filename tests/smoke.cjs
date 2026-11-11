@@ -119,13 +119,13 @@ assert(d.querySelector('#treePan').style.width.includes('px'),'Scroll area width
 openMember('Father Example');
 assert(node('Father Example').classList.contains('selected'),'Selected member highlight visible');
 click('#closeModal');
-const generation=d.querySelector('.generationLabel');
+const generation=d.querySelector('.chartGenerationLabel');
 assert(generation,'Generation label is rendered and clickable');
 generation.click();
 assert(d.querySelector('#generationForm'),'Generation title editor should open');
 d.querySelector('#generationForm input[name=name]').value='Founding Generation';
 d.querySelector('#generationForm').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
-assert(d.querySelector('.generationLabel').textContent.includes('Founding Generation'),'Custom generation label displayed');
+assert(d.querySelector('.chartGenerationLabel').textContent.includes('Founding Generation'),'Custom generation label displayed');
 click('#menuToggle');
 d.querySelector('#menuSearch').value='Founding Generation';
 d.querySelector('#menuSearch').dispatchEvent(new Event('input',{bubbles:true}));
