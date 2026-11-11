@@ -25,7 +25,18 @@ const submit=(name,birth)=>{
 };
 const clickless=s=>{const e=d.querySelector(s);assert(e,'Missing: '+s);return e};
 const member=name=>{const p=data().find(p=>p.name===name);assert(p,'Member not found: '+name);return p};
-const node=name=>{const p=member(name);return clickless('.treeNode[data-open="'+p.id+'"]')};
+const node=name=>{
+ const p=member(name),selector='.treeNode[data-open="'+p.id+'"]',current=d.querySelector(selector);
+ if(current)return current;
+ // New design intentionally shows one ancestry branch at a time.
+ const control=d.querySelector('#activeFamilySelect');
+ for(const option of Array.from(control.options)){
+  control.value=option.value;control.dispatchEvent(new Event('change',{bubbles:true}));
+  const n=d.querySelector(selector);
+  if(n)return n;
+ }
+ assert.fail('Person not found in any selectable family: '+name);
+};
 const positions=name=>{const n=node(name);return {x:parseFloat(n.style.left),y:parseFloat(n.style.top)}};
 const openMember=name=>node(name).click();
 assert(d.querySelector('#tree').classList.contains('active'),'App MUST open directly on the tree');
