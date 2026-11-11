@@ -303,7 +303,8 @@ const popupDom=makeWindow(win=>{
 setTimeout(()=>{
  try{
  const popup=popupDom.window.document;
- assert.equal(popup.querySelector('.treeNode')?.textContent.includes('Birthday Tomorrow'),true,'Existing family opens on tree');
+ assert(popup.querySelector('#tree').classList.contains('active'),'Existing family opens on tree');
+ assert(popup.querySelector('#overviewViewport .forestPerson[data-open="living1"]')?.textContent.includes('Birthday Tomorrow'),'Existing birthday member is visible in the new Family view');
  assert(popup.querySelector('#birthdayWrap').classList.contains('open'),'Upcoming birthday popup opens on app launch');
  assert(popup.querySelector('#birthdayPopupList').textContent.includes('Birthday Tomorrow'));
  assert(!popup.querySelector('#birthdayPopupList').textContent.includes('Departed Relative'),'Deceased excluded from reminders');
