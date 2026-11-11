@@ -98,7 +98,9 @@ body.no-animations .tabs,body.no-animations .menuBackdrop{transition:none!import
 (function(){'use strict';
 var KEY='kinship-family-v1', SETKEY='kinship-settings-v1', HISTORY='shakhayein-history-v2', SELF='shakhayein-self-id';
 var $=function(id){return document.getElementById(id)}, esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
-var people=[],history=[],selfId=localStorage.getItem(SELF)||'',selectedId='',scale=1;
+var people=[],history=[],selfId=localStorage.getItem(SELF)||'',selectedId=localStorage.getItem('shakhayein-selected-id')||'',scale=1,lastLayout={width:500,height:500},fitMode=true,relationshipFocusId='',generationLabels={},motionEnabled=true;
+try{generationLabels=JSON.parse(localStorage.getItem('shakhayein-generation-labels-v1')||'{}')||{}}catch(e){generationLabels={}}
+motionEnabled=localStorage.getItem('shakhayein-menu-motion')!=='off';if(!motionEnabled)document.body.classList.add('no-animations');
 function uid(){return 'p'+Math.random().toString(36).slice(2,10)+Date.now().toString(36)}
 function norm(p){return {id:String(p.id||uid()),name:String(p.name||''),birth:String(p.birth||''),nickname:String(p.nickname||''),parents:Array.isArray(p.parents)?p.parents.slice(0,2):[],spouses:Array.isArray(p.spouses)?p.spouses:[],notes:String(p.notes||''),gender:p.gender||'',village:p.village||'',district:p.district||'',state:p.state||'',gotra:p.gotra||'',birthplace:p.birthplace||'',occupation:p.occupation||'',education:p.education||'',marriage:p.marriage||'',death:p.death||'',source:p.source||'',siblingOf:p.siblingOf||'',deceased:!!(p.deceased||p.death)}}
 try{var old=JSON.parse(localStorage.getItem(KEY)||'[]');people=Array.isArray(old)?old.map(norm):[]}catch(e){}
@@ -205,7 +207,7 @@ function focusMember(id){
  if(!byId(id))return;menu(false);nav('tree');
  setTimeout(function(){
   var node=Array.from(document.querySelectorAll('.treeNode')).find(function(el){return el.getAttribute('data-open')===id});
-  if(node){var pane=$('treeViewport');pane.scrollLeft=Math.max(0,node.offsetLeft*scale-pane.clientWidth*.5+80*scale);pane.scrollTop=Math.max(0,node.offsetTop*scale-pane.clientHeight*.33)}
+  if(node)centerSelected();
   showProfile(id);
  },30);
 }
@@ -319,12 +321,14 @@ function render(){var g=generations(),bs=birthdays(),number=Math.max.apply(null,
 function renderTree(){
  var world=$('treeWorld'),outer=$('treeViewport');
  if(!people.length){
-  world.style.width='100%';world.style.height='100%';world.style.transform='scale(1)';
+  world.style.width='100%';world.style.height='100%';world.style.transform='scale(1)';lastLayout={width:window.innerWidth||390,height:window.innerHeight||740};updatePanSize();
   world.innerHTML='<div class="empty" style="padding:25vh 20px"><div style="font-size:58px">🌳</div><h2>Welcome to Shakhayein</h2><p>Your family tree begins with one person. Add yourself, a parent or an ancestor.</p><button class="btn primary" data-start-tree>＋ Add first family member</button></div>';
   return;
  }
  var gen=generations(),groups={},levels=Math.max.apply(null,Object.values(gen)),nodes={};
- people.forEach(function(p){(groups[gen[p.id]]||(groups[gen[p.id]]=[])).push(p)});
+ var activePath=relationshipFocusId?relationshipPath(selfId,relationshipFocusId):null;
+ var activeIds=activePath&&activePath.length?new Set(activePath.map(function(x){return x.id})):null;
+ people.forEach(function(p){if(!activeIds||activeIds.has(p.id))(groups[gen[p.id]]||(groups[gen[p.id]]=[])).push(p)});
  var sortValues={};
  for(var level=0;level<=levels;level++){
   var row=groups[level]||[];
@@ -346,8 +350,8 @@ function renderTree(){
   ordered.forEach(function(p,i){sortValues[p.id]=i});
  }
  var maxCols=Math.max.apply(null,Object.keys(groups).map(function(k){return groups[k].length}).concat([1]));
- var cellW=190,margin=68,marginY=85,rowHeight=195,nodeWidth=160,nodeHeight=112;
- var width=Math.max(430,maxCols*cellW+margin*2),height=Math.max(620,(levels+1)*rowHeight+marginY+130);
+ var cellW=176,margin=45,marginY=100,rowHeight=180,nodeWidth=160,nodeHeight=112;
+ var width=Math.max(350,maxCols*cellW+margin*2),height=Math.max(320,(levels+1)*rowHeight+marginY+55);
  for(var l=0;l<=levels;l++){
   var peopleAtLevel=groups[l]||[];
   var offset=(width-peopleAtLevel.length*cellW)/2;
@@ -355,7 +359,7 @@ function renderTree(){
  }
  var svg='<svg class="treeLines" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'">';
  // Marriage/partnership lines connect the two actual partners, regardless of insertion order.
- people.forEach(function(p){
+ people.forEach(function(p){if(!nodes[p.id])return;
   (p.spouses||[]).forEach(function(otherId){
    if(p.id>=otherId||!nodes[otherId]||!nodes[p.id])return;
    var a=nodes[p.id],b=nodes[otherId],y=a.y+55;
@@ -369,7 +373,7 @@ function renderTree(){
  var families={};
  people.forEach(function(child){
   var ids=child.parents.filter(function(id){return nodes[id]&&id!==child.id}).slice(0,2).sort();
-  if(!ids.length)return;
+  if(!ids.length||!nodes[child.id])return;
   var k=ids.join('|');
   if(!families[k])families[k]={parents:ids,children:[]};
   families[k].children.push(child.id);
@@ -396,14 +400,15 @@ function renderTree(){
  });
  svg+='</svg>';
  var labels='';
- for(var j=0;j<=levels;j++)labels+='<div class="generationLabel" style="top:'+(marginY+j*rowHeight-28)+'px">Generation '+(j+1)+'</div>';
+ for(var j=0;j<=levels;j++){if(!groups[j]||!groups[j].length)continue;var key=generationKey(j,gen);labels+='<button type="button" data-gen="'+esc(key)+'" class="generationLabel" style="top:'+(marginY+j*rowHeight-35)+'px;left:8px">✎ '+esc(labelForGeneration(j,gen))+'</button>'}
  var cards=Object.keys(nodes).map(function(id){
   var n=nodes[id],p=n.p,d=birthdayInfo(p),isSelf=p.id===selfId;
   var summary=d?'🎂 '+d.date.toLocaleDateString(undefined,{month:'short',day:'numeric'}):p.birth?'Born '+writtenDate(p.birth):'Birthday unknown';
-  return '<button class="treeNode'+(isSelf?' self':'')+'" type="button" data-open="'+esc(id)+'" style="left:'+n.x+'px;top:'+n.y+'px"><div class="name">'+esc(isSelf?'✦ '+p.name:p.name)+'</div>'+
+  return '<button class="treeNode'+(isSelf?' self':'')+(p.id===selectedId?' selected':'')+'" type="button" data-open="'+esc(id)+'" style="left:'+n.x+'px;top:'+n.y+'px"><div class="name">'+esc(isSelf?'✦ '+p.name:p.name)+'</div>'+
    '<div class="meta">'+esc(summary)+'</div><div class="life'+(isDeparted(p)?' departed':'')+'">'+esc(lifeLabel(p))+'</div><div class="nodeActions">Tap to view / edit →</div></button>';
  }).join('');
  world.style.width=width+'px';world.style.height=height+'px';world.innerHTML=svg+labels+cards;
+ lastLayout={width:width,height:height};updatePanSize();updateSelectedChip();updateRelationshipBanner();
 }
 function centerTree(){
  var viewport=$('treeViewport'),world=$('treeWorld');
@@ -464,7 +469,7 @@ function openSetup(){
  openModal('First, add yourself', '<div class="eyebrow">Step 1 · Your family begins here</div><p class="muted">Create your own profile first. Then tap Father, Mother or Brother: each will automatically connect to the right generation.</p><form id="setupForm"><label>Your name<input name="name" placeholder="Your full name" required autofocus></label><label style="margin-top:12px">Birthday (optional)<input type="text" name="birth" inputmode="numeric" placeholder="DD/MM/YYYY or blank"></label><div class="actions"><button class="btn primary" type="submit">Start my family tree →</button></div></form>');
  $('setupForm').onsubmit=function(ev){ev.preventDefault();var data=new FormData(this),name=String(data.get('name')||'').trim();if(!name)return;var birth=parseDate(data.get('birth'));if(birth===null){alert('Use DD/MM/YYYY or leave the birth date blank.');return}var p=norm({id:uid(),name:name,birth:birth});people.push(p);selfId=p.id;localStorage.setItem(SELF,selfId);save();closeModal();nav('home')}
 }
-function showProfile(id){var p=byId(id);if(!p)return;selectedId=id;var parents=p.parents.map(byId).filter(Boolean),children=people.filter(function(q){return q.parents.includes(id)}),partners=p.spouses.map(byId).filter(Boolean);
+function showProfile(id){var p=byId(id);if(!p)return;markSelected(id);var parents=p.parents.map(byId).filter(Boolean),children=people.filter(function(q){return q.parents.includes(id)}),partners=p.spouses.map(byId).filter(Boolean);
  var line=function(k,v){return v?'<div class="birthday"><span class="muted">'+esc(k)+'</span><strong>'+esc(v)+'</strong></div>':''};
  var body='<div class="notice" style="margin-bottom:13px">'+esc(lifeLabel(p))+'</div><div class="actions"><button class="btn slim primary" data-edit="'+esc(id)+'">Edit record</button><button class="btn slim" data-self="'+esc(id)+'">'+(id===selfId?'✦ This is me':'Set as me')+'</button></div><div class="divider"></div><div class="eyebrow">Branch details</div>';
  body+=line('Born',p.birth?writtenDate(p.birth):'Unknown')+line('Died',p.death?writtenDate(p.death):(isDeparted(p)?'Date unknown':''))+line('Ancestral village',p.village)+line('District / State',[p.district,p.state].filter(Boolean).join(', '))+line('Gotra',p.gotra)+line('Birthplace',p.birthplace)+line('Occupation',p.occupation)+line('Education',p.education)+line('Wedding date',p.marriage)+line('Source',p.source);
