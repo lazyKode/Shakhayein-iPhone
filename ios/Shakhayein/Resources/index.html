@@ -144,6 +144,67 @@ body.no-effects .splashProgress i{animation:none!important;transform:scaleX(1)}
 .treeLines{z-index:1}.generationLabel{z-index:3}.treeNode{z-index:2}
 .treeNode.selected{z-index:5}
 @media(max-width:600px){.treeNode{background:#163f37}.familyBranch{border-radius:16px}}.treeNode .nodeActions{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;font-size:11px}
+
+/* Family overview, inspired by modern genealogy card layouts.
+   No cross-household lines: branch connections are explicit, labeled links. */
+#tree .treeViewToolbar{position:absolute;z-index:43;top:var(--chrome-height);left:0;right:0;height:64px;padding:9px 13px;display:flex;justify-content:space-between;gap:12px;align-items:center;background:linear-gradient(180deg,#f9f6ef,#f6f3ed);border-bottom:1px solid #e3dfd4;box-shadow:0 3px 10px #0c21131c}
+.treeViewModes{display:flex;gap:3px;padding:4px;border-radius:13px;background:#e9ebe5;border:1px solid #dbe0d7}
+.modeButton{border:0;background:transparent;color:#446458;font-size:14px;font-weight:700;min-height:39px;padding:9px 17px;border-radius:10px}
+.modeButton.active{background:#164a3b;color:#fff;box-shadow:0 3px 9px #164a3b24}
+.treeSearchQuick{min-height:44px;min-width:69px;border:1px solid #d4dfd2;border-radius:13px;background:#fff;color:#1b4e3a;font-size:14px;font-weight:700;padding:8px 12px}
+.treeSearchQuick:first-letter{font-size:23px}
+#tree.overview-mode .treeViewport,#tree.overview-mode .zoomDock,#tree.overview-mode #selectedChip{display:none!important}
+#tree.chart-mode .overviewViewport{display:none!important}
+#tree .treeViewport{top:calc(var(--chrome-height) + 64px)!important;height:calc(100dvh - var(--chrome-height) - 64px)!important}
+.overviewViewport{position:absolute;left:0;right:0;top:calc(var(--chrome-height) + 64px);bottom:0;overflow-y:auto;overflow-x:hidden;background:#f6f4ef;color:#192c25;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;padding:0 12px calc(100px + env(safe-area-inset-bottom))}
+.overviewHero{padding:25px 8px 16px;display:flex;gap:14px;justify-content:space-between;align-items:flex-start}
+.overviewHero .kicker{font-size:11px;font-weight:800;letter-spacing:.17em;color:#8f7553;text-transform:uppercase}
+.overviewHero h2{font-family:Georgia,serif;font-size:clamp(27px,7vw,37px);font-weight:500;line-height:1.15;margin:7px 0 7px;color:#203c30}
+.overviewHero p{font-size:13px;color:#68756e;line-height:1.6;margin:0;max-width:340px}
+.overviewHero .overviewCount{font-family:Georgia,serif;font-size:31px;color:#2d6b4d;border:1px solid #c5d9c7;background:#ecf1e7;width:57px;height:57px;border-radius:50%;flex-shrink:0;display:grid;place-items:center}
+.generationGroup{margin:5px 0 24px}
+.generationGroupHeading{display:flex;gap:12px;align-items:center;width:100%;border:0;background:transparent;color:#42594b;padding:5px 8px 13px;text-align:left;font-size:12px;font-weight:800;letter-spacing:.085em;text-transform:uppercase}
+.generationGroupHeading::after{content:"";height:1px;background:#cfdbd0;flex:1}
+.generationGroupHeading .editPencil{font-size:14px;font-weight:400;color:#74867b}
+.branchSection{position:relative;margin:0 0 14px;padding:15px 13px 12px;background:#fff;border:1px solid #e3e5dd;border-radius:19px;box-shadow:0 4px 16px #143c290d;overflow:hidden}
+.branchSection::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--branchHue,#599f79)}
+.branchSection[data-type=origin]{--branchHue:#4f9470}
+.branchSection[data-type=inlaws]{--branchHue:#c79762}
+.branchSection[data-type=household]{--branchHue:#6f93a3}
+.branchSection[data-type=extended]{--branchHue:#9c8fba}
+.branchTop{display:flex;gap:10px;align-items:center;margin-bottom:15px}
+.branchMarker{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--branchHue) 18%,white);color:var(--branchHue);font-size:20px}
+.branchTop div{min-width:0;flex:1}
+.branchTop h3{margin:0;color:#243b30;font-family:Georgia,serif;font-size:20px;line-height:1.2}
+.branchTop small{font-size:10px;letter-spacing:.12em;font-weight:800;color:#728279}
+.branchCount{border-radius:20px;background:#f3f4ee;color:#738078;font-weight:700;font-size:12px;padding:5px 10px;flex-shrink:0}
+.familyCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.familyCards .familyPerson{min-width:0;min-height:120px;display:flex;gap:9px;align-items:flex-start;text-align:left;padding:11px 9px 10px;background:linear-gradient(#fff,#fafaf7);border:1px solid #e2e6dd;border-radius:13px;color:#20372b;transition:transform .15s,border-color .15s,box-shadow .15s}
+.familyCards .familyPerson:active{transform:scale(.97)}
+.familyCards .familyPerson.selected{background:#fff8e8;border:2px solid #c5a15a;box-shadow:0 0 0 3px #e8d4a866}
+.familyPerson .personAvatar{height:33px;width:33px;display:grid;place-items:center;flex:0 0 33px;border:1px solid #cbe0d1;border-radius:50%;background:#deebe1;color:#407859;font-weight:800;font-size:13px}
+.familyPerson.departed .personAvatar{color:#886e60;background:#eee9df;border-color:#ddd6c7}
+.familyPerson .personInfo{min-width:0;display:flex;flex-direction:column;gap:3px;flex:1}
+.familyPerson .personName{font-size:13px;font-weight:750;line-height:1.25;word-break:normal;overflow-wrap:anywhere;color:#283d31}
+.familyPerson .personDetail{font-size:11px;color:#788078;line-height:1.45}
+.familyPerson .personRole{font-size:11px;color:#5a8568;margin-top:2px;line-height:1.25}
+.familyPerson .personLifeTag{margin-top:3px;font-size:10px;font-weight:700;color:#3d8055}
+.familyPerson.departed .personLifeTag{color:#a0795c}
+.familyBranchContinuations{display:flex;flex-wrap:wrap;gap:5px;align-items:center;border-top:1px solid #edf0e9;margin-top:12px;padding-top:10px}
+.familyBranchContinuations>span{color:#818b83;font-size:11px;margin-right:5px}
+.familyBranchContinuations button{border:1px solid #caddd0;background:#f0f7f0;color:#286449;border-radius:22px;font-size:11px;font-weight:750;min-height:28px;padding:5px 8px;max-width:135px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.overviewEmpty{padding:26vh 25px 15px;text-align:center;color:#4b6655}
+.overviewEmpty .emptyTree{font-size:64px}
+.overviewEmpty h2{font-family:Georgia,serif;font-size:31px;font-weight:500;margin:9px}
+.overviewEmpty p{font-size:14px;line-height:1.6}
+.overviewEmpty button{color:#fff;background:#17513d;border:0;border-radius:13px;font-weight:750;padding:13px 17px;margin-top:15px}
+.overviewTip{margin:12px 0 6px;text-align:center;font-size:12px;color:#7f8b7f}
+body.visual-effects .familyPerson{animation:overviewSlide .45s both}
+@keyframes overviewSlide{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+body.no-effects .familyPerson{animation:none!important}
+@media(prefers-reduced-motion:reduce){.familyPerson{animation:none!important;transition:none!important}}
+@media(min-width:740px){.overviewViewport{padding-left:max(22px,calc((100vw - 860px)/2));padding-right:max(22px,calc((100vw - 860px)/2))}.familyCards{grid-template-columns:repeat(3,minmax(0,1fr))}.familyCards .familyPerson{min-height:111px}}
+@media(max-width:380px){.overviewViewport{padding-left:8px;padding-right:8px}.familyCards{gap:7px}.familyPerson .personAvatar{height:29px;width:29px;flex-basis:29px}.familyCards .familyPerson{padding:10px 6px;gap:6px}}
 </style></head>
 <body>
 <div class="appChrome" id="appChrome">
@@ -157,7 +218,15 @@ body.no-effects .splashProgress i{animation:none!important;transform:scaleX(1)}
 <main>
 <section id="home" class="view"><div class="banner"><div><div class="eyebrow">A legacy across generations</div><h1>Every person, a new branch.</h1><p class="muted">Preserve your vanshavali, family stories and birthdays together.</p></div><span style="font-size:56px" aria-hidden="true">🌳</span></div><div class="stats"><div class="stat"><strong id="personCount">0</strong><span class="muted">People</span></div><div class="stat"><strong id="generationCount">0</strong><span class="muted">Generations</span></div><div class="stat"><strong id="nextBirthday">—</strong><span class="muted">Next birthday</span></div></div>
 <div class="panel"><div class="intro"><div><span class="eyebrow">Start with your family</span><h2>Build your branches</h2></div><button class="btn" id="selfBtn">✦ Set yourself</button></div><div class="quick"><button class="btn" data-relation="father">+ Father</button><button class="btn" data-relation="mother">+ Mother</button><button class="btn" data-relation="brother">+ Brother</button><button class="btn" data-relation="sister">+ Sister</button><button class="btn" data-relation="spouse">+ Spouse</button><button class="btn" data-relation="son">+ Son</button><button class="btn" data-relation="daughter">+ Daughter</button><button class="btn" id="otherBtn">+ Other relative</button><button class="btn" id="quickChildren">👶 Number of children</button></div><p class="footerInfo">These quick actions attach relatives to your selected self profile. Tap any person in the family tree to add a branch to that person.</p></div><div class="panel" style="margin-top:12px"><div class="intro"><h2>Coming up 🎂</h2><button class="btn slim" data-nav="birthdays">All birthdays →</button></div><div id="homeBirthdays"></div></div></section>
-<section id="tree" class="view active"><div class="intro treeIntro"><div><div class="eyebrow">Vanshavali · वंशावली</div><h1>Your family tree</h1><div class="muted">Generations flow from ancestors at the top to descendants below.</div></div><button class="btn primary" id="treeAdd">+ New branch</button></div><div class="treeToolbar"><div class="actions"><button class="btn slim" id="zoomOut">− Zoom</button><button class="btn slim" id="zoomIn">+ Zoom</button><button class="btn slim" id="fitTree">Fit / Center</button></div><div class="muted" id="treeHint">Tap a person to open their branch.</div></div><div class="treeViewport" id="treeViewport"><div class="treePan" id="treePan"><div class="treeWorld" id="treeWorld"></div></div></div><div class="zoomDock" aria-label="Family tree zoom controls"><button id="zoomDownFloat" aria-label="Zoom out">−</button><button id="zoomFitFloat" aria-label="Fit entire tree">Fit</button><span id="zoomLevel" aria-live="polite">100%</span><button id="zoomUpFloat" aria-label="Zoom in">+</button></div><div id="selectedChip" class="selectedChip" aria-live="polite"></div><div id="relationBanner" class="relationBanner" hidden></div><p class="footerInfo treeFooter">Gold border marks your self profile. Golden connectors show partnerships; green branches show parent-child relationships. Scroll horizontally to see extended generations.</p></section>
+<section id="tree" class="view active"><div class="intro treeIntro"><div><div class="eyebrow">Vanshavali · वंशावली</div><h1>Your family tree</h1><div class="muted">Generations flow from ancestors at the top to descendants below.</div></div><button class="btn primary" id="treeAdd">+ New branch</button></div><div class="treeToolbar"><div class="actions"><button class="btn slim" id="zoomOut">− Zoom</button><button class="btn slim" id="zoomIn">+ Zoom</button><button class="btn slim" id="fitTree">Fit / Center</button></div><div class="muted" id="treeHint">Tap a person to open their branch.</div></div><div class="treeViewToolbar" id="treeViewToolbar" aria-label="Choose family view">
+  <div class="treeViewModes" role="group" aria-label="Tree layout">
+    <button id="modeOverview" class="modeButton active" type="button" aria-pressed="true">✦ Family</button>
+    <button id="modeChart" class="modeButton" type="button" aria-pressed="false">⑂ Chart</button>
+  </div>
+  <button id="treeSearchQuick" class="treeSearchQuick" aria-label="Find family member" title="Search family" type="button">⌕ <span>Find</span></button>
+</div>
+<div class="overviewViewport" id="overviewViewport" aria-label="Family overview"></div>
+<div class="treeViewport" id="treeViewport"><div class="treePan" id="treePan"><div class="treeWorld" id="treeWorld"></div></div></div><div class="zoomDock" aria-label="Family tree zoom controls"><button id="zoomDownFloat" aria-label="Zoom out">−</button><button id="zoomFitFloat" aria-label="Fit entire tree">Fit</button><span id="zoomLevel" aria-live="polite">100%</span><button id="zoomUpFloat" aria-label="Zoom in">+</button></div><div id="selectedChip" class="selectedChip" aria-live="polite"></div><div id="relationBanner" class="relationBanner" hidden></div><p class="footerInfo treeFooter">Gold border marks your self profile. Golden connectors show partnerships; green branches show parent-child relationships. Scroll horizontally to see extended generations.</p></section>
 <section id="people" class="view"><div class="intro"><div><div class="eyebrow">Family directory</div><h1>All family members</h1></div><button class="btn primary" id="peopleAdd">+ Add person</button></div><input aria-label="Search family" id="search" class="search" placeholder="Search by name, village, district or gotra"><div class="list" id="peopleList"></div></section>
 <section id="history" class="view"><div class="intro"><div><div class="eyebrow">परिवार बही · Vanshavali</div><h1>Family history register</h1></div><button class="btn primary" id="newHistory">+ Add an entry</button></div><div class="panel historyBook"><h2>Our family Bahi</h2><p class="muted">Inspired by traditional Haridwar family registers. Record origins, ancestral villages, significant journeys, marriages, memories, and the sources of each story. All branches and all family members belong here.</p><div class="notice">This is your private family record, not a copy of an official Haridwar priest's register. Mark uncertain information as unverified and preserve your sources.</div><div id="historyEntries"></div></div></section>
 <section id="birthdays" class="view"><div class="intro"><div><div class="eyebrow">Celebrate together</div><h1>Family birthdays</h1></div><button class="btn" id="exportCalendar">↥ Calendar</button></div><div class="panel"><div id="birthdayList"></div></div></section>
