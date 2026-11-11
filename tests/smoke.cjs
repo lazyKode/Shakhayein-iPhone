@@ -154,6 +154,19 @@ assert.equal(children.filter(p=>p.name.startsWith('Child ')).length,4,'Only four
 assert(children.filter(p=>p.name.startsWith('Child ')).every(p=>p.parents.includes(member('New Partner').id)));
 assert(d.querySelectorAll('.treeNode').length>=9);
 assert(d.querySelector('#treeWorld svg path'),'Parent joint is drawn');
+// Six-child generation is HORIZONTAL, not wrapped into extra rows.
+const newKids=children.filter(p=>p.name.startsWith('Child '));
+const kidY=newKids.map(p=>{
+  const wrapper=d.querySelector('.forestPosition:has(.forestPerson[data-open="'+p.id+'"])');
+  assert(wrapper,'Generated child must have a position in an ancestral tree');
+  return parseFloat(wrapper.style.top);
+});
+assert(kidY.every(y=>y===kidY[0]),'Every added child in the same generation occupies exactly one horizontal row');
+const kidX=newKids.map(p=>parseFloat(d.querySelector('.forestPosition:has(.forestPerson[data-open="'+p.id+'"])').style.left));
+assert.equal(new Set(kidX).size,newKids.length,'Every child gets a distinct horizontal position');
+const kidChartY=newKids.map(p=>parseFloat(d.querySelector('.treeNode[data-open="'+p.id+'"]').style.top));
+assert(kidChartY.every(y=>y===kidChartY[0]),'Full Chart also keeps every child on the same horizontal generation');
+assert(parseFloat(d.querySelector('.forestTree.forest-origin').style.width)>390,'Wide generation extends horizontally beyond phone width instead of wrapping');
 console.log('✓ Couple adjacency, two-parent children and bulk generation');
 openMember('Father Example');
 click('[data-relative="brother"]');
@@ -320,6 +333,7 @@ const narrowDom=makeWindow(win=>{
  Object.defineProperty(win,'innerHeight',{configurable:true,value:844});
  win.localStorage.setItem('kinship-family-v1',JSON.stringify(mobileMembers));
  win.localStorage.setItem('shakhayein-self-id','self');
+ win.HTMLElement.prototype.scrollTo=function(args){this.scrollLeft=args.left||0};
 });
 const nd=narrowDom.window.document;
 function forestNode(name){
@@ -370,7 +384,10 @@ try {
  assert.equal(nd.querySelectorAll('#overviewViewport .forestPerson').length,7,'No duplicated family member nodes');
  assert(forestNode('Satish Sharma').textContent.includes('Brother of Deavinder'),'Uncle relationship preserved');
  assert(forestNode('Satish Sharma').textContent.includes('Soul departed'));
+nd.querySelectorAll('.forestJump')[1].click(); // Navigate directly to wife's independent ancestral tree.
  assert(nd.querySelectorAll('.forestJump').length===2,'Separate tree jump shortcuts');
+assert(Array.from(nd.querySelectorAll('.forestJump')).every(btn=>
+  !!nd.querySelector('.forestTree[data-forest-id="'+btn.dataset.forestJump+'"]')),'Jump buttons must target valid independent trees');
  trees[1].querySelector('.forestPerson').click();
  assert(nd.querySelector('#modalWrap').classList.contains('open'),'Ancestral cards open the profile');
  nd.querySelector('#closeModal').click();
