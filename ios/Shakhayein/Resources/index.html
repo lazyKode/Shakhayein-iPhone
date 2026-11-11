@@ -410,17 +410,66 @@ function renderTree(){
  world.style.width=width+'px';world.style.height=height+'px';world.innerHTML=svg+labels+cards;
  lastLayout={width:width,height:height};updatePanSize();updateSelectedChip();updateRelationshipBanner();
 }
-function centerTree(){
- var viewport=$('treeViewport'),world=$('treeWorld');
- if(!people.length)return;
- var width=parseInt(world.style.width,10)||viewport.clientWidth;
- scale=Math.max(.7,Math.min(1,(viewport.clientWidth-30)/Math.min(width,650)));
+function updatePanSize(){
+ var viewport=$('treeViewport'),pan=$('treePan'),world=$('treeWorld'),vw=viewport.clientWidth||window.innerWidth||390,vh=viewport.clientHeight||window.innerHeight||750;
  world.style.transform='scale('+scale+')';
- var target=Array.from(world.querySelectorAll('.treeNode')).find(function(node){return node.getAttribute('data-open')===selfId})||world.querySelector('.treeNode');
- if(target){
-   viewport.scrollLeft=Math.max(0,target.offsetLeft*scale-viewport.clientWidth/2+80*scale);
-   viewport.scrollTop=Math.max(0,target.offsetTop*scale-viewport.clientHeight*.32);
- }
+ pan.style.width=Math.max(vw,lastLayout.width*scale+24)+'px';
+ pan.style.height=Math.max(vh,lastLayout.height*scale+24)+'px';
+ $('zoomLevel').textContent=Math.round(scale*100)+'%';
+}
+function setZoom(value,clientX,clientY){
+ if(!people.length)return;
+ var viewport=$('treeViewport'),old=scale,rect=viewport.getBoundingClientRect();
+ var cx=Number.isFinite(clientX)?clientX-rect.left:(viewport.clientWidth||window.innerWidth||390)/2;
+ var cy=Number.isFinite(clientY)?clientY-rect.top:(viewport.clientHeight||window.innerHeight||750)/2;
+ var x=(viewport.scrollLeft+cx)/old,y=(viewport.scrollTop+cy)/old;
+ scale=Math.max(.22,Math.min(2.4,value));fitMode=false;updatePanSize();
+ viewport.scrollLeft=Math.max(0,x*scale-cx);
+ viewport.scrollTop=Math.max(0,y*scale-cy);
+}
+function centerTree(){
+ var viewport=$('treeViewport'),vw=viewport.clientWidth||window.innerWidth||390,vh=viewport.clientHeight||window.innerHeight||740;
+ if(!people.length){lastLayout={width:vw,height:vh};scale=1;updatePanSize();return}
+ scale=Math.max(.22,Math.min(1.15,(vw-25)/lastLayout.width,(vh-108)/lastLayout.height));
+ fitMode=true;updatePanSize();
+ viewport.scrollLeft=Math.max(0,(lastLayout.width*scale-vw)/2);
+ viewport.scrollTop=0;
+}
+function centerSelected(){
+ var viewport=$('treeViewport'),item=Array.from($('treeWorld').querySelectorAll('.treeNode')).find(function(n){return n.dataset.open===selectedId});
+ if(!item)return;
+ viewport.scrollLeft=Math.max(0,(item.offsetLeft+80)*scale-(viewport.clientWidth||390)/2);
+ viewport.scrollTop=Math.max(0,(item.offsetTop+55)*scale-(viewport.clientHeight||740)/2);
+}
+function markSelected(id){
+ if(!byId(id))return;
+ selectedId=id;localStorage.setItem('shakhayein-selected-id',id);
+ document.querySelectorAll('.treeNode').forEach(function(node){node.classList.toggle('selected',node.dataset.open===id)});
+ updateSelectedChip();
+}
+function updateSelectedChip(){
+ var p=byId(selectedId);
+ $('selectedChip').textContent=p?'✦ '+p.name:'';
+}
+function generationKey(level,gen){return String(level-(gen[selfId]||0))}
+function labelForGeneration(level,gen){
+ var key=generationKey(level,gen);
+ return generationLabels[key]||('Generation '+(level+1));
+}
+function editGeneration(key){
+ var gen=generations(),base=(gen[selfId]||0),level=base+Number(key);
+ var label=generationLabels[key]||('Generation '+(level+1));
+ openModal('Rename generation','<p class="muted">This title will appear above everyone in the generation and become searchable.</p>'+
+ '<form id="generationForm"><label>Generation title<input name="name" type="text" maxlength="80" value="'+esc(label)+'" placeholder="e.g. Grandparents / First generation" required></label>'+
+ '<div class="actions"><button class="btn primary" type="submit">Save title</button><button type="button" class="btn" id="resetGeneration">Use default</button></div></form>');
+ $('generationForm').onsubmit=function(e){e.preventDefault();var name=this.elements.name.value.trim();if(!name)return;generationLabels[key]=name;localStorage.setItem('shakhayein-generation-labels-v1',JSON.stringify(generationLabels));closeModal();renderTree();};
+ $('resetGeneration').onclick=function(){delete generationLabels[key];localStorage.setItem('shakhayein-generation-labels-v1',JSON.stringify(generationLabels));closeModal();renderTree()};
+}
+function editGenerationList(){
+ menu(false);
+ var gen=generations(),levels=Math.max.apply(null,Object.values(gen).concat([0])),buttons='';
+ for(var i=0;i<=levels;i++)buttons+='<button type="button" class="person" data-gen="'+esc(generationKey(i,gen))+'"><span class="grow"><strong>'+esc(labelForGeneration(i,gen))+'</strong><small>Tap to rename</small></span><span>✎</span></button>';
+ openModal('Edit generation titles','<p class="muted">Give each generation a meaningful name, such as Grandparents or Children. Search will find members by these names.</p><div class="list">'+buttons+'</div>');
 }
 
 function nav(id){menu(false);document.querySelectorAll('.view').forEach(function(e){e.classList.toggle('active',e.id===id)});document.querySelectorAll('.tab').forEach(function(e){e.classList.toggle('active',e.dataset.view===id)});if(id==='tree'){renderTree();setTimeout(centerTree,0)}window.scrollTo(0,0)}
@@ -498,9 +547,20 @@ $('exportCalendar').onclick=$('calendarSettings').onclick=ics;
 $('lead').value=String((function(){try{return JSON.parse(localStorage.getItem(SETKEY)||'{}').lead??7}catch(e){return 7}})());
 $('lead').onchange=function(){localStorage.setItem(SETKEY,JSON.stringify({lead:Number(this.value)}));alert('Birthday reminder preference saved.')};
 $('enableNotifications').onclick=askNotification;
-$('zoomIn').onclick=function(){scale=Math.min(1.5,scale+.15);$('treeWorld').style.transform='scale('+scale+')'};
-$('zoomOut').onclick=function(){scale=Math.max(.3,scale-.15);$('treeWorld').style.transform='scale('+scale+')'};
+$('zoomIn').onclick=function(){setZoom(scale*1.25)};
+$('zoomOut').onclick=function(){setZoom(scale/1.25)};
 $('fitTree').onclick=centerTree;
+$('zoomDownFloat').onclick=function(){setZoom(scale/1.25)};
+$('zoomUpFloat').onclick=function(){setZoom(scale*1.25)};
+$('zoomFitFloat').onclick=centerTree;
+$('menuGenerations').onclick=editGenerationList;
+var pinchStart=null;
+$('treeViewport').addEventListener('touchstart',function(e){if(e.touches.length===2){var a=e.touches[0],b=e.touches[1];pinchStart={distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),scale:scale};}},{passive:true});
+$('treeViewport').addEventListener('touchmove',function(e){if(e.touches.length===2&&pinchStart){e.preventDefault();var a=e.touches[0],b=e.touches[1],distance=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);setZoom(pinchStart.scale*distance/Math.max(1,pinchStart.distance),(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2);}},{passive:false});
+$('treeViewport').addEventListener('touchend',function(e){if(e.touches.length<2)pinchStart=null},{passive:true});
+$('treeViewport').addEventListener('wheel',function(e){if(e.ctrlKey||e.metaKey){e.preventDefault();setZoom(scale*Math.exp(-e.deltaY*.008),e.clientX,e.clientY)}},{passive:false});
+window.addEventListener('resize',function(){if(document.querySelector('#tree.view.active')){if(fitMode)centerTree();else updatePanSize()}});
+
 
 $('menuToggle').onclick=function(){var currently=document.body.classList.contains('menu-open');if(currently){menu(false);nav('tree')}else menu(true)};
 $('menuBackdrop').onclick=function(){menu(false);nav('tree')};
