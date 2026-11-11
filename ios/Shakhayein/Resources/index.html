@@ -205,6 +205,22 @@ body.no-effects .familyPerson{animation:none!important}
 @media(prefers-reduced-motion:reduce){.familyPerson{animation:none!important;transition:none!important}}
 @media(min-width:740px){.overviewViewport{padding-left:max(22px,calc((100vw - 860px)/2));padding-right:max(22px,calc((100vw - 860px)/2))}.familyCards{grid-template-columns:repeat(3,minmax(0,1fr))}.familyCards .familyPerson{min-height:111px}}
 @media(max-width:380px){.overviewViewport{padding-left:8px;padding-right:8px}.familyCards{gap:7px}.familyPerson .personAvatar{height:29px;width:29px;flex-basis:29px}.familyCards .familyPerson{padding:10px 6px;gap:6px}}
+
+/* Couples share a deliberate, compact visual link; solo siblings sit beneath them. */
+.familyCards{display:flex;flex-direction:column;gap:10px}
+.familyUnit{position:relative}
+.portraitRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.familyUnit.solo .portraitRow{display:flex;justify-content:center}
+.familyUnit.solo .familyPerson{width:calc(50% - 5px)}
+.familyUnit.paired::before{content:"";position:absolute;top:50%;left:44%;right:44%;height:2px;background:#cfb47b;z-index:1}
+.coupleKnot{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#fff8e8;border:1px solid #e7d1a2;color:#ab8157;font-size:13px;box-shadow:0 2px 7px #79634229}
+.familyPerson .personName{font-size:14px;line-height:1.3}
+.familyPerson .personRole{font-size:12px;line-height:1.3}
+.familyPerson .personDetail{font-size:12px}
+.familyPerson .personLifeTag{font-size:11px}
+.familyCards .familyPerson{min-height:128px}
+@media(min-width:740px){.familyCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.familyUnit.solo .familyPerson{width:50%}}
+@media(max-width:380px){.familyPerson .personName{font-size:13px}.familyPerson .personRole,.familyPerson .personDetail{font-size:11px}.familyUnit.solo .familyPerson{width:calc(50% - 3px)}}
 </style></head>
 <body>
 <div class="appChrome" id="appChrome">
@@ -699,7 +715,11 @@ function renderOverview(){
   branches.forEach(function(branch){
    var members=branch.people,memberIds=new Set(members.map(function(p){return p.id}));
    var children=people.filter(function(p){return p.parents.some(function(id){return memberIds.has(id)})&&!memberIds.has(p.id)});
-   var cards=familyUnits(branch).flatMap(function(unit){return unit}).map(familyOverviewCard).join('');
+   var cards=familyUnits(branch).map(function(unit){
+    var paired=unit.length===2,linkedAsSpouses=paired&&unit[0].spouses.includes(unit[1].id);
+    return '<div class="familyUnit'+(paired?' paired':' solo')+'"><div class="portraitRow">'+unit.map(familyOverviewCard).join('')+'</div>'+
+      (paired?'<span class="coupleKnot" aria-label="'+(linkedAsSpouses?'Partners':'Co-parents')+'">'+(linkedAsSpouses?'♥':'⋈')+'</span>':'')+'</div>';
+   }).join('');
    var emoji=branch.type==='origin'?'🌿':branch.type==='inlaws'?'✧':branch.type==='household'?'⌂':'✦';
    html+='<div class="branchSection" data-type="'+esc(branch.type)+'" data-overview-branch="'+esc(branch.id)+'">'+
      '<div class="branchTop"><span class="branchMarker">'+emoji+'</span><div><h3>'+esc(branch.title)+'</h3><small>'+esc(branch.subtitle)+'</small></div>'+
