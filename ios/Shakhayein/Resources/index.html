@@ -598,6 +598,22 @@ function renderTree(){
   var parentBottom=Math.max.apply(null,parents.map(function(p){return p.y+nodeHeight}));
   var childTop=Math.min.apply(null,kids.map(function(k){return k.y}));
   var parentCenters=parents.map(function(p){return p.x+nodeWidth/2}),junctionX=parentCenters.reduce(function(x,v){return x+v},0)/parentCenters.length;
+  // When two parental households share one generation on a narrow phone, route
+  // the first household's descendants around the lower household rather than through its cards.
+  if(mobile&&childTop-parentBottom>rowHeight+30){
+   var gutterX=width-8,aboveNext=parentBottom+16,aboveChild=childTop-23;
+   if(parents.length===2){
+    parentCenters.forEach(function(x){svg+='<path d="M'+x+' '+parentBottom+' V'+aboveNext+'" stroke="#6db694" stroke-width="2.5" fill="none"/>'});
+    svg+='<path d="M'+Math.min.apply(null,parentCenters)+' '+aboveNext+' H'+Math.max.apply(null,parentCenters)+'" stroke="#6db694" stroke-width="2.5" fill="none"/>';
+   }else{
+    svg+='<path d="M'+junctionX+' '+parentBottom+' V'+aboveNext+'" stroke="#6db694" stroke-width="2.5" fill="none"/>';
+   }
+   svg+='<path d="M'+junctionX+' '+aboveNext+' H'+gutterX+' V'+aboveChild+'" stroke="#6db694" stroke-width="2.5" fill="none"/>';
+   var remoteXs=kids.map(function(k){return k.x+nodeWidth/2});
+   svg+='<path d="M'+Math.min.apply(null,remoteXs.concat([gutterX]))+' '+aboveChild+' H'+Math.max.apply(null,remoteXs.concat([gutterX]))+'" stroke="#6db694" stroke-width="2.5" fill="none"/>';
+   kids.forEach(function(k){var x=k.x+nodeWidth/2;svg+='<path d="M'+x+' '+aboveChild+' V'+k.y+'" stroke="#6db694" stroke-width="2.5" fill="none"/>'});
+   return;
+  }
   var railY=Math.max(parentBottom+15,Math.min(childTop-23,parentBottom+44));
   // Couple's parent line first joins both parents, then continues down to the child rail.
   if(parents.length===2){
