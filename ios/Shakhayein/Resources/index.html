@@ -384,7 +384,7 @@ function render(){var g=generations(),bs=birthdays(),number=Math.max.apply(null,
  $('peopleList').innerHTML=matches.length?matches.map(card).join(''):'<div class="empty">No people yet. Add your first family member.</div>';
  $('birthdayList').innerHTML=bs.length?bs.map(function(x){return '<div class="birthday"><span><strong>'+esc(x.p.name)+'</strong><div class="muted">'+x.b.date.toLocaleDateString(undefined,{month:'long',day:'numeric'})+' · Turning '+x.b.age+'</div></span><span class="chip">'+(x.b.days===0?'Today!':x.b.days+' days away')+'</span></div>'}).join(''):'<div class="empty">No birthdays recorded.</div>';
  $('historyEntries').innerHTML=history.length?history.slice().sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''))}).map(function(h){return '<div class="historyItem"><div class="muted">'+esc(h.date||'Undated')+'</div><strong>'+esc(h.title)+'</strong><div style="margin-top:6px;white-space:pre-wrap">'+esc(h.story||'')+'</div><div class="footerInfo">Family member: '+esc(byId(h.personId)?.name||'Family-wide')+(h.source?' · Source: '+esc(h.source):'')+'</div><button class="btn slim" data-hist="'+esc(h.id)+'">Edit entry</button></div>'}).join(''):'<div class="empty">Begin your family chronicle: the ancestral village, your oldest known ancestor, migrations, marriages, family stories and memories.</div>';
- renderTree()
+ renderTree();if(fitMode&&document.querySelector('#tree.view.active'))setTimeout(centerTree,0)
 }
 function renderTree(){
  var world=$('treeWorld'),outer=$('treeViewport');
