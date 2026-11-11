@@ -542,9 +542,9 @@ function parseDate(value){
  if(!short&&/^\d{4}$/.test(text))short=[text,text.slice(0,2),text.slice(2)];
  if(short){
   var month=Number(short[1]),day=Number(short[2]);
-  if(month<1||month>12||day<1||day>31)return null;
   // DD/MM typed by the user, but ISO partial "--MM-DD" is stored.
   if(!text.startsWith('--')){day=Number(short[1]);month=Number(short[2])}
+  if(month<1||month>12||day<1||day>31)return null;
   if(new Date(2000,month-1,day).getMonth()!==month-1)return null;
   return '--'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
  }
