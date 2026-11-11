@@ -287,3 +287,45 @@ setTimeout(()=>{
  popupDom.window.close();
  }catch(e){console.error(e);process.exitCode=1;popupDom.window.close()}
 },375);
+
+
+
+// Narrow iPhone viewport: two separate parent couples and their married children.
+// The view must keep the couples readable without squeezing four cards into a single row.
+const mobileMembers=[
+ {id:'f1',name:'Deavinder Sharma',parents:[],spouses:['m1'],gender:'male',birth:''},
+ {id:'m1',name:'Rajni Sharma',parents:[],spouses:['f1'],gender:'female',birth:''},
+ {id:'f2',name:'Rajesh Gupta',parents:[],spouses:['m2'],gender:'male',birth:''},
+ {id:'m2',name:'Savita Gupta',parents:[],spouses:['f2'],gender:'female',birth:''},
+ {id:'self',name:'Alankar Sharma',parents:['f1','m1'],spouses:['wife'],gender:'male',birth:'1987-10-31'},
+ {id:'wife',name:'Payal Gupta',parents:['f2','m2'],spouses:['self'],gender:'female',birth:'1989-08-21'}
+];
+const narrowDom=makeWindow(win=>{
+ Object.defineProperty(win,'innerWidth',{configurable:true,value:390});
+ Object.defineProperty(win,'innerHeight',{configurable:true,value:844});
+ win.localStorage.setItem('kinship-family-v1',JSON.stringify(mobileMembers));
+ win.localStorage.setItem('shakhayein-self-id','self');
+});
+const nd=narrowDom.window.document;
+const box=name=>{
+ const person=mobileMembers.find(p=>p.name===name);
+ const el=nd.querySelector('.treeNode[data-open="'+person.id+'"]');
+ assert(el,'Mobile tree is missing '+name);
+ return {x:parseFloat(el.style.left),y:parseFloat(el.style.top),el};
+};
+try{
+ assert(nd.querySelector('#tree').classList.contains('active'));
+ const a=box('Deavinder Sharma'),b=box('Rajni Sharma'),c=box('Rajesh Gupta'),e=box('Savita Gupta'),selfBox=box('Alankar Sharma'),wifeBox=box('Payal Gupta');
+ assert.equal(a.y,b.y,'First couple must share one mobile row');
+ assert.equal(c.y,e.y,'Second couple must share one mobile row');
+ assert(c.y>a.y,'Different parent couples stack in readable rows');
+ assert(selfBox.y>c.y,'Next generation starts below both parent couples');
+ assert.equal(selfBox.y,wifeBox.y,'Spouses remain together');
+ assert.equal(Math.abs(a.x-b.x),170,'Mobile couple spacing uses two readable columns');
+ const mobileTreeWidth=parseFloat(nd.querySelector('#treeWorld').style.width);
+ assert(mobileTreeWidth<=400,'Mobile two-column layout fits on iPhone screen without 4-way compression');
+ assert(nd.querySelector('#treeWorld svg path'),'Family connections are drawn');
+ assert(nd.querySelector('#appChrome #menuToggle'),'The menu remains in a distinct top chrome bar');
+ nd.querySelector('#skipSplash').click();
+ console.log('✓ iPhone 390px: stacked couple rows, readable cards and unobstructed header');
+}finally{narrowDom.window.close()}
