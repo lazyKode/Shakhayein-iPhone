@@ -1,124 +1,176 @@
-// Shakhayein iOS bundled UI smoke tests — prevent dead taps / invalid JS
+// Shakhayein interactive family tree regression suite
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const {JSDOM,VirtualConsole} = require('jsdom');
-const html = fs.readFileSync('ios/Shakhayein/Resources/index.html','utf8');
-const match = html.match(/<script>([\s\S]*?)<\/script>/i);
-assert(match,'App must have a bundled inline script');
-new vm.Script(match[1],{filename:'shakhayein-inline.js'});
-console.log('✓ JavaScript syntax parses');
-const errors=[];
-const vc=new VirtualConsole();
-vc.on('jsdomError',e=>errors.push(e.message));
-const dom = new JSDOM(html,{
-  url:'https://shakhayein.test/',
-  runScripts:'dangerously',
-  pretendToBeVisual:true,
-  virtualConsole:vc,
-  beforeParse(win){
-    win.scrollTo=()=>{};
-    win.alert=()=>{};
-    win.confirm=()=>true;
-  }
+const { JSDOM, VirtualConsole } = require('jsdom');
+const html = fs.readFileSync('ios/Shakhayein/Resources/index.html', 'utf8');
+const embedded = html.match(/<script>([\s\S]*?)<\/script>/i);
+assert(embedded,'Bundled family tree JavaScript is missing');
+new vm.Script(embedded[1],{filename:'shakhayein-inline.js'});
+const errors=[],alerts=[];
+const makeWindow=(before)=>new JSDOM(html,{
+ url:'https://shakhayein.test/',
+ runScripts:'dangerously',pretendToBeVisual:true,
+ virtualConsole:(()=>{const vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.message));return vc})(),
+ beforeParse(win){win.scrollTo=()=>{};win.alert=x=>alerts.push(x);win.confirm=()=>true;if(before)before(win)}
 });
-const d=dom.window.document;
-const click=selector=>{
-  const target=d.querySelector(selector);
-  assert(target,'Missing button '+selector);
-  target.click();
-};
-const submitName=name=>{
-  const form=d.querySelector('#memberForm');
-  assert(form,'Form should open');
-  form.querySelector('input[name="name"]').value=name;
-  form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
-};
+const dom=makeWindow(), d=dom.window.document, Event=dom.window.Event;
 const data=()=>JSON.parse(dom.window.localStorage.getItem('kinship-family-v1')||'[]');
-assert.equal(d.querySelector('#personCount').textContent,'0');
-click('#topAdd');
-submitName('Test Person');
-assert.equal(data().length,1,'Add person must save');
-assert.equal(d.querySelector('#personCount').textContent,'1');
-click('#closeModal');
-click('[data-relation="father"]');
-submitName('Father Example');
-assert.equal(data().length,2);
-assert(data().find(p=>p.name==='Test Person').parents.includes(data().find(p=>p.name==='Father Example').id),'Father must be linked');
-click('#closeModal');
-click('[data-relation="mother"]');
-submitName('Mother Example');
-assert.equal(data().length,3);
-assert.equal(data().find(p=>p.name==='Test Person').parents.length,2,'Mother must be linked');
-click('#closeModal');
-click('[data-relation="brother"]');
-submitName('Brother Example');
-assert.equal(data().length,4);
-assert.equal(data().find(p=>p.name==='Brother Example').parents.length,2,'Sibling must share parents');
-click('#closeModal');
-click('[data-view="tree"]');
-assert(d.querySelector('#tree').classList.contains('active'),'Family tree tab must work');
-assert.equal(d.querySelectorAll('.treeNode').length,4,'Four people must render');
-const findNode = name => [...d.querySelectorAll('.treeNode')].find(n=>n.textContent.includes(name));
-const y = name => {
-  const n=findNode(name);
-  assert(n,'Missing tree node: '+name);
-  return parseFloat(n.style.top);
+const click=(selector,root=d)=>{const el=root.querySelector(selector);assert(el,'Missing: '+selector);el.click();return el};
+const submit=(name,birth)=>{
+ const form=clickless('#memberForm');
+ form.querySelector('[name=name]').value=name;
+ if(birth!=null)form.querySelector('[name=birth]').value=birth;
+ form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
 };
-assert.equal(y('Father Example'),y('Mother Example'),'Parents must occupy the SAME generation');
-assert(y('Father Example')<y('Test Person'),'Parents must appear ABOVE the child');
-assert.equal(y('Brother Example'),y('Test Person'),'Siblings must remain on SAME generation');
-click('[data-view="home"]');
-click('[data-relation="mother"]');
-submitName('Mother Replacement');
-assert.equal(data().find(p=>p.name==='Test Person').parents.length,2,'Replacing mother must not add a third parent');
-assert(data().find(p=>p.name==='Test Person').parents.includes(data().find(p=>p.name==='Mother Replacement').id),'New mother must be linked');
-click('#closeModal');
-click('[data-view="tree"]');
-assert.equal(y('Mother Replacement'),y('Father Example'),'Replacement mother remains with father');
-assert(y('Mother Replacement')<y('Test Person'),'Replacement mother stays above child');
+const clickless=s=>{const e=d.querySelector(s);assert(e,'Missing: '+s);return e};
+const member=name=>{const p=data().find(p=>p.name===name);assert(p,'Member not found: '+name);return p};
+const node=name=>{const p=member(name);return clickless('.treeNode[data-open="'+p.id+'"]')};
+const positions=name=>{const n=node(name);return {x:parseFloat(n.style.left),y:parseFloat(n.style.top)}};
+const openMember=name=>node(name).click();
+assert(d.querySelector('#tree').classList.contains('active'),'App MUST open directly on the tree');
+assert(!d.body.classList.contains('menu-open'),'Menu must initially be closed');
+assert.equal(d.querySelectorAll('.treeNode').length,0,'Empty family shows start screen');
+assert(d.querySelector('[data-start-tree]'),'Tree must offer a first-person action');
 
-// New bulk-children and spouse-placement regressions
-const findNodeByName = name => [...d.querySelectorAll('.treeNode')].find(n => n.querySelector('.name')?.textContent.includes(name));
-findNodeByName('Father Example').click();
+click('#menuToggle');
+assert(d.body.classList.contains('menu-open'),'Menu button opens all options');
+assert.equal(d.querySelector('#menuToggle').getAttribute('aria-expanded'),'true');
+click('#menuToggle');
+assert(!d.body.classList.contains('menu-open'),'Second tap closes menu');
+assert(d.querySelector('#tree').classList.contains('active'),'Closing menu shows tree');
+click('#menuToggle');
+click('#menuAdd');
+assert(!d.body.classList.contains('menu-open'));
+submit('Test Person');
+assert.equal(data().length,1);
+assert.equal(member('Test Person').birth,'','Unknown birth date must be allowed');
+click('[data-relative="father"]');
+submit('Father Example','15/02/1956');
+assert.equal(member('Father Example').birth,'1956-02-15','Typed date normalized to ISO');
+assert(member('Test Person').parents.includes(member('Father Example').id));
+click('#closeModal');
+openMember('Test Person');
+click('[data-relative="mother"]');
+submit('Mother Example','1958-03-21');
+assert.equal(member('Mother Example').birth,'1958-03-21');
+assert.equal(member('Test Person').parents.length,2);
+click('#closeModal');
+openMember('Test Person');
+click('[data-relative="brother"]');
+submit('Brother Example');
+assert.equal(member('Brother Example').parents.length,2,'Brother shares two parents');
+click('#closeModal');
+const father=positions('Father Example'),mother=positions('Mother Example'),me=positions('Test Person'),brother=positions('Brother Example');
+assert.equal(father.y,mother.y,'Parents share a generation');
+assert(father.y<me.y,'Parents are above child');
+assert.equal(me.y,brother.y,'Siblings share a generation');
+assert(d.querySelector('#treeWorld svg path'),'Tree has visible connecting branches');
+console.log('✓ Default full-screen tree, tappable menu, parent/sibling links, unknown DOB, typed dates');
+
+openMember('Father Example');
 click('[data-relative="spouse"]');
-submitName('New Partner');
+submit('New Partner');
 click('#closeModal');
-click('[data-view="tree"]');
-const partnerNode=findNodeByName('New Partner'), fatherNode=findNodeByName('Father Example');
-assert(partnerNode && fatherNode,'Spouse and partner should render in the tree');
-assert.equal(parseFloat(partnerNode.style.top),parseFloat(fatherNode.style.top),'Spouse is the same generation as the partner');
-assert.equal(Math.abs(parseFloat(partnerNode.style.left)-parseFloat(fatherNode.style.left)),184,'Spouse cards must appear adjacent');
-fatherNode.click();
-click('[data-children]');
-const childrenForm=d.querySelector('#childrenForm');
-assert(childrenForm,'Child count dialog must open');
-childrenForm.querySelector('input[name="total"]').value='6';
-childrenForm.querySelector('select[name="other"]').value=data().find(p=>p.name==='New Partner').id;
-childrenForm.dispatchEvent(new dom.window.Event('submit',{cancelable:true,bubbles:true}));
-const updated=data();
-const fatherId=updated.find(p=>p.name==='Father Example').id;
-const partnerId=updated.find(p=>p.name==='New Partner').id;
-const kids=updated.filter(p=>p.parents.includes(fatherId));
-assert.equal(kids.length,6,'Six child nodes should exist, including children already recorded');
-assert.equal(kids.filter(p=>p.name.startsWith('Child ')).length,4,'Only four missing placeholders created');
-assert(kids.filter(p=>p.name.startsWith('Child ')).every(p=>p.parents.includes(partnerId)),'New child placeholders are linked to both parents');
-const rows=[...d.querySelectorAll('.treeNode')].filter(n=>n.querySelector('.name')?.textContent.startsWith('Child '));
-assert.equal(rows.length,4);
-rows.forEach(n=>assert(parseFloat(n.style.top)>parseFloat(findNodeByName('Father Example').style.top),'Children must be one generation below parents'));
-console.log('✓ Spouses adjacent, six-child generation, duplicate-safe placeholder creation');
+const partner=positions('New Partner');
+assert.equal(partner.y,positions('Father Example').y,'Spouse must share generation');
+assert.equal(Math.abs(partner.x-positions('Father Example').x),190,'Spouses must appear side by side');
 
-click('.treeNode');
-assert(d.querySelector('#modalWrap').classList.contains('open'),'Person card must be tappable');
+openMember('Father Example');
+click('[data-children]');
+const form=clickless('#childrenForm');
+form.querySelector('[name=total]').value='6';
+form.querySelector('[name=other]').value=member('New Partner').id;
+form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+let children=data().filter(p=>p.parents.includes(member('Father Example').id));
+assert.equal(children.length,6,'Six children total, not six additional');
+assert.equal(children.filter(p=>p.name.startsWith('Child ')).length,4,'Only four placeholders created');
+assert(children.filter(p=>p.name.startsWith('Child ')).every(p=>p.parents.includes(member('New Partner').id)));
+assert(d.querySelectorAll('.treeNode').length>=9);
+assert(d.querySelector('#treeWorld svg path'),'Parent joint is drawn');
+console.log('✓ Couple adjacency, two-parent children and bulk generation');
+
+openMember('Child 3');
+click('[data-edit]');
+const edit=clickless('#memberForm');
+edit.querySelector('[name=name]').value='Elder Ancestor';
+edit.querySelector('[name=birth]').value='31/10/1900';
+edit.querySelector('#lifeStatus').value='departed';
+edit.querySelector('#lifeStatus').dispatchEvent(new Event('change',{bubbles:true}));
+assert.notEqual(edit.querySelector('#deathBox').style.display,'none');
+edit.querySelector('[name=death]').value='02/11/1990';
+edit.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+assert.equal(member('Elder Ancestor').birth,'1900-10-31');
+assert.equal(member('Elder Ancestor').death,'1990-11-02');
+assert.equal(member('Elder Ancestor').deceased,true);
+assert(node('Elder Ancestor').textContent.includes('Soul departed'));
+assert(node('Elder Ancestor').textContent.includes('31/10/1900'));
+assert(node('Test Person').textContent.includes('Living'));
 click('#closeModal');
+console.log('✓ Deceased labels and actual lifespan, optional unknown dates');
+
+click('#menuToggle');
+const search=clickless('#menuSearch');
+search.value='Elder Anc';
+search.dispatchEvent(new Event('input',{bubbles:true}));
+assert(clickless('[data-jump]').textContent.includes('Elder Ancestor'),'Menu search must find a person');
+click('#menuToggle'); // should hide menu and return to the full-screen tree
+assert(!d.body.classList.contains('menu-open'));
+assert(d.querySelector('#tree').classList.contains('active'));
+
+click('#menuToggle');
 click('[data-view="history"]');
 click('#newHistory');
-assert(d.querySelector('#historyForm'),'Family Bahi entry must open');
-d.querySelector('#historyForm input[name="title"]').value='Family milestone';
-d.querySelector('#historyForm').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
+const hist=clickless('#historyForm');hist.querySelector('[name=title]').value='Family remembered';
+hist.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));
 assert.equal(JSON.parse(dom.window.localStorage.getItem('shakhayein-history-v2')).length,1);
-click('[data-view="birthdays"]');
-assert(d.querySelector('#birthdays').classList.contains('active'));
-assert.equal(errors.length,0,'No runtime UI errors: '+errors.join('; '));
-console.log('✓ Add, tap, navigate, relationships, tree, register, birthdays');
+click('#menuToggle');click('[data-view="tree"]');
+openMember('Elder Ancestor');
+click('[data-delete]');
+assert(!data().some(p=>p.name==='Elder Ancestor'),'Single-member deletion must work');
+assert(data().length>0,'Single delete must preserve other relatives');
+console.log('✓ Search, family Bahi, single-person deletion');
+
+click('#menuToggle');
+click('#deleteFamilyBtn');
+assert(d.querySelector('#modalTitle').textContent.includes('Delete entire family'));
+assert(clickless('#confirmDeleteAll').disabled,'Entire-family delete gated on typing DELETE');
+clickless('#deletePhrase').value='delete';
+clickless('#deletePhrase').dispatchEvent(new Event('input',{bubbles:true}));
+assert(clickless('#confirmDeleteAll').disabled,'Incorrect phrase must not unlock delete');
+clickless('#deletePhrase').value='DELETE';
+clickless('#deletePhrase').dispatchEvent(new Event('input',{bubbles:true}));
+assert(!clickless('#confirmDeleteAll').disabled);
+click('#confirmDeleteAll');
+assert.equal(data().length,0,'Whole family deleted');
+assert.equal(JSON.parse(dom.window.localStorage.getItem('shakhayein-history-v2')||'[]').length,0,'Family Bahi erased');
+assert(d.querySelector('#tree').classList.contains('active'),'Reset goes back to tree');
+assert(d.querySelector('[data-start-tree]'),'After delete, user can start again');
+assert.equal(errors.length,0,'JS runtime errors: '+errors.join('; '));
+console.log('✓ Typed DELETE safeguard, all data reset, start-again screen');
+
 dom.window.close();
+
+// Popup only when opening the app with a living birthday in the next seven days
+const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);
+const birth='1980-'+String(tomorrow.getMonth()+1).padStart(2,'0')+'-'+String(tomorrow.getDate()).padStart(2,'0');
+const popupDom=makeWindow(win=>{
+ win.localStorage.setItem('kinship-family-v1',JSON.stringify([
+ {id:'living1',name:'Birthday Tomorrow',birth,parents:[],spouses:[]},
+ {id:'dead1',name:'Departed Relative',birth,parents:[],spouses:[],deceased:true}
+ ]));
+});
+setTimeout(()=>{
+ try{
+ const popup=popupDom.window.document;
+ assert.equal(popup.querySelector('.treeNode')?.textContent.includes('Birthday Tomorrow'),true,'Existing family opens on tree');
+ assert(popup.querySelector('#birthdayWrap').classList.contains('open'),'Upcoming birthday popup opens on app launch');
+ assert(popup.querySelector('#birthdayPopupList').textContent.includes('Birthday Tomorrow'));
+ assert(!popup.querySelector('#birthdayPopupList').textContent.includes('Departed Relative'),'Deceased excluded from reminders');
+ popup.querySelector('#closeBirthdays').click();
+ assert(!popup.querySelector('#birthdayWrap').classList.contains('open'),'Birthday popup dismisses');
+ assert.equal(errors.length,0,'JS runtime errors: '+errors.join('; '));
+ console.log('✓ App-launch upcoming birthday popup and deceased exclusion');
+ popupDom.window.close();
+ }catch(e){console.error(e);process.exitCode=1;popupDom.window.close()}
+},375);
