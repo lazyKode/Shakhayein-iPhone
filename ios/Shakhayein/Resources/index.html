@@ -432,7 +432,7 @@ visualEffects=localStorage.getItem('shakhayein-visual-effects')!=='off';
 document.body.classList.toggle('visual-effects',visualEffects);
 document.body.classList.toggle('no-effects',!visualEffects);
 function uid(){return 'p'+Math.random().toString(36).slice(2,10)+Date.now().toString(36)}
-function norm(p){return {id:String(p.id||uid()),name:String(p.name||''),birth:String(p.birth||''),nickname:String(p.nickname||''),parents:Array.isArray(p.parents)?p.parents.slice(0,2):[],spouses:Array.isArray(p.spouses)?p.spouses:[],notes:String(p.notes||''),gender:p.gender||'',village:p.village||'',district:p.district||'',state:p.state||'',gotra:p.gotra||'',birthplace:p.birthplace||'',occupation:p.occupation||'',education:p.education||'',marriage:p.marriage||'',death:p.death||'',source:p.source||'',siblingOf:p.siblingOf||'',deceased:!!(p.deceased||p.death)}}
+function norm(p){return {id:String(p.id||uid()),name:String(p.name||''),birth:String(p.birth||''),nickname:String(p.nickname||''),parents:Array.isArray(p.parents)?p.parents.slice(0,2):[],spouses:Array.isArray(p.spouses)?p.spouses:[],notes:String(p.notes||''),gender:p.gender||'',village:p.village||'',district:p.district||'',state:p.state||'',gotra:p.gotra||'',birthplace:p.birthplace||'',occupation:p.occupation||'',education:p.education||'',marriage:p.marriage||'',death:p.death||'',source:p.source||'',siblingOf:p.siblingOf||'',birthYear:p.birthYear||'',birthOrder:p.birthOrder||'',deceased:!!(p.deceased||p.death)}}
 try{var old=JSON.parse(localStorage.getItem(KEY)||'[]');people=Array.isArray(old)?old.map(norm):[]}catch(e){}
 try{var h=JSON.parse(localStorage.getItem(HISTORY)||'[]');history=Array.isArray(h)?h:[]}catch(e){}
 if(!selfId&&people.length===1){selfId=people[0].id;localStorage.setItem(SELF,selfId)}
@@ -911,21 +911,70 @@ function familyForestModel(){
  }
  return {gen:gen,me:me,partners:partners,household:people.filter(function(p){return household.has(p.id)}),branches:branches};
 }
+/* Birth years and manual sibling position are optional; never infer a false
+   age from missing data. Known dates automatically sort oldest first. */
+function knownBirthYear(p){
+ if(p.birth&&/^\d{4}-\d{2}-\d{2}$/.test(p.birth))return Number(p.birth.slice(0,4));
+ var yr=Number(p.birthYear);return Number.isInteger(yr)&&yr>=1000&&yr<=3000?yr:null;
+}
+function ageOrder(a,b){
+ var ra=Number(a.birthOrder),rb=Number(b.birthOrder);
+ var ranks=Number.isInteger(ra)&&ra>0&&Number.isInteger(rb)&&rb>0;
+ if(ranks&&ra!==rb)return ra-rb;
+ var ya=knownBirthYear(a),yb=knownBirthYear(b);
+ if(ya!==null&&yb!==null){
+  if(ya!==yb)return ya-yb;
+  var da=a.birth||'',db=b.birth||'';
+  if(da&&db&&da!==db)return da.localeCompare(db);
+ }
+ // A manually assigned sibling rank is useful when dates aren't known.
+ if(ra>0&&!(rb>0)&&yb===null)return -1;
+ if(rb>0&&!(ra>0)&&ya===null)return 1;
+ if(ya!==null&&yb===null)return -1;
+ if(yb!==null&&ya===null)return 1;
+ return 0; // Preserve stable original order when age cannot be determined.
+}
+function areSiblings(a,b){
+ if(!a||!b||a.id===b.id)return false;
+ return a.siblingOf===b.id||b.siblingOf===a.id||
+  !!(a.parents.length&&a.parents.some(function(id){return b.parents.includes(id)}));
+}
+function siblingCohorts(members){
+ var cohorts=[],visited=new Set();
+ members.forEach(function(p){
+  if(visited.has(p.id))return;
+  var next=[p],group=[],ids=new Set();
+  for(var i=0;i<next.length;i++){
+   var q=next[i];if(ids.has(q.id))continue;
+   ids.add(q.id);group.push(q);
+   members.forEach(function(other){if(!ids.has(other.id)&&areSiblings(q,other))next.push(other)});
+  }
+  group.forEach(function(q){visited.add(q.id)});
+  cohorts.push(group);
+ });
+ return cohorts;
+}
+
 function forestRowMembers(members,gen,level,reference){
  var row=members.filter(function(p){return gen[p.id]===level});
- var preferred=reference?[reference.id].concat(reference.parents||[]):[];
- row.sort(function(a,b){
-  var ai=preferred.indexOf(a.id),bi=preferred.indexOf(b.id);
-  if(ai>=0&&bi<0)return -1;
-  if(bi>=0&&ai<0)return 1;
-  return (a.name||'').localeCompare(b.name||'');
+ var original=new Map(row.map(function(p,i){return [p.id,i]}));
+ var cohorts=siblingCohorts(row);
+ // The main sibling cohort stays together, even when some brothers have older
+ // spouses or an explicitly added partner was entered much later.
+ cohorts.sort(function(a,b){
+  if(a.length!==b.length)return b.length-a.length;
+  var oldestA=a.slice().sort(ageOrder)[0],oldestB=b.slice().sort(ageOrder)[0];
+  return ageOrder(oldestA,oldestB)||original.get(a[0].id)-original.get(b[0].id);
  });
  var result=[],seen=new Set();
- row.forEach(function(p){
-  if(seen.has(p.id))return;
-  result.push(p);seen.add(p.id);
-  var spouse=primaryPartnerFor(p,row,seen);
-  if(spouse){result.push(spouse);seen.add(spouse.id)}
+ cohorts.forEach(function(cohort){
+  cohort.sort(function(a,b){return ageOrder(a,b)||original.get(a.id)-original.get(b.id)});
+  cohort.forEach(function(p){
+   if(seen.has(p.id))return;
+   result.push(p);seen.add(p.id);
+   var spouse=primaryPartnerFor(p,row,seen);
+   if(spouse){result.push(spouse);seen.add(spouse.id)}
+  });
  });
  return result;
 }
