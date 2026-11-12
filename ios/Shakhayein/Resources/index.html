@@ -506,7 +506,7 @@ body.no-effects .forestPerson{animation:none}
  <button class="floatingMenu" id="menuToggle" aria-label="Open Shakhayein menu" aria-expanded="false">☰ <span>Menu</span></button>
 </div>
 <div class="menuBackdrop" id="menuBackdrop"></div><div class="shell"><header class="top"><div class="brand"><span class="brandmark">🌳</span><div><div class="brandname">Shakhayein</div><div class="sub">शाखाएँ · Our family's living history</div></div></div><div class="topRight"><button class="btn slim" id="backupBtn">↥ <span class="desktopText">Export backup</span></button><button class="btn primary slim" id="topAdd">+ Add person</button></div></header>
-<nav class="tabs" id="menuDrawer" aria-label="Shakhayein menu"><div class="drawerTitle"><span style="font-size:28px">🌳</span><div><strong>Shakhayein</strong><small>Family history & memories</small></div></div><div class="drawerSearch"><label for="menuSearch">Find a family member</label><input type="search" id="menuSearch" placeholder="Type a name to search" autocomplete="off"><div id="menuResults" class="menuResults"></div></div><button class="btn primary menuAction" id="menuAdd">＋ Add family member</button><button class="btn menuAction" id="menuClosest">🔗 Add via closest relative</button><button class="btn menuAction" id="menuPaste">📋 Paste a relative description</button><button class="btn menuAction" id="menuGenerations">✎ Rename generations</button><button class="tab" data-view="home">🏠 Home</button><button class="tab" data-view="tree">🌳 Family tree</button><button class="tab" data-view="people">👪 People</button><button class="tab" data-view="history">📜 Family Bahi</button><button class="tab" data-view="birthdays">🎂 Birthdays</button><button class="tab" data-view="settings">⚙ Settings</button><div class="drawerTools"><button class="btn slim" id="menuZoomOut">− Zoom</button><button class="btn slim" id="menuZoomIn">＋ Zoom</button><button class="btn slim" id="menuFit">Fit tree</button></div><button class="btn menuAction" id="menuBackup">↥ Backup family</button><button class="btn menuAction" id="deleteMemberFromMenu">🧍 Delete a member</button><button class="btn menuAction danger" id="deleteFamilyBtn">🗑 Delete entire family</button><div class="animationToggle"><label for="menuAnimations"><input id="menuAnimations" type="checkbox" checked> Animate the menu</label><small>Turn off for an instant open and close.</small></div>
+<nav class="tabs" id="menuDrawer" aria-label="Shakhayein menu"><div class="drawerTitle"><span style="font-size:28px">🌳</span><div><strong>Shakhayein</strong><small>Family history & memories</small></div></div><div class="drawerSearch"><label for="menuSearch">Find a family member</label><input type="search" id="menuSearch" placeholder="Type a name to search" autocomplete="off"><div id="menuResults" class="menuResults"></div></div><button class="btn primary menuAction" id="menuAdd">＋ Add family member</button><button class="btn menuAction" id="menuClosest">🔗 Add via closest relative</button><button class="btn menuAction" id="menuPaste">📋 Paste a relative description</button><button class="btn menuAction" id="menuGenerations">✎ Rename generations</button><button class="tab" data-view="home">🏠 Home</button><button class="tab" data-view="tree">🌳 Family tree</button><button class="tab" data-view="people">👪 People</button><button class="tab" data-view="history">📜 Family Bahi</button><button class="tab" data-view="birthdays">🎂 Birthdays</button><button class="tab" data-view="settings">⚙ Settings</button><div class="drawerTools"><button class="btn slim" id="menuZoomOut">− Zoom</button><button class="btn slim" id="menuZoomIn">＋ Zoom</button><button class="btn slim" id="menuFit">Fit tree</button></div><button class="btn menuAction" id="menuPrintTree">🖨 Print family tree</button><button class="btn menuAction" id="menuSaveTreePDF">⬇ Save family tree as PDF</button><button class="btn menuAction" id="menuBackup">↥ Backup family</button><button class="btn menuAction" id="deleteMemberFromMenu">🧍 Delete a member</button><button class="btn menuAction danger" id="deleteFamilyBtn">🗑 Delete entire family</button><div class="animationToggle"><label for="menuAnimations"><input id="menuAnimations" type="checkbox" checked> Animate the menu</label><small>Turn off for an instant open and close.</small></div>
 <div class="animationToggle"><label for="visualEffects"><input id="visualEffects" type="checkbox" checked> Visual effects & opening animation</label><small>Turn off the animated tree entrance and decorative effects.</small></div>
 <button class="btn menuAction" id="replaySplash">🌳 Replay banyan opening</button><div class="drawerFooter">Your family history stays on this device. Save a backup before major changes.</div></nav>
 <main>
@@ -2002,8 +2002,8 @@ function renderRelationshipChart(path){
 }
 /* Readable focus mode: one couple or one parent with their direct children.
    The full genealogical chart is always available as a separate overview. */
-function chartFamilyGroups(model){
- var choice=currentFamilyChoice(model),members=choice&&choice.branch?choice.branch.members:model.household;
+function chartFamilyGroups(model,choiceOverride){
+ var choice=choiceOverride||currentFamilyChoice(model),members=choice&&choice.branch?choice.branch.members:model.household;
  var subset={},original={};members.forEach(function(p,i){subset[p.id]={x:0,y:(model.gen[p.id]||0)*220,p:p};original[p.id]=i});
  var groups=groupedParentFamilies(subset).map(function(g){
   return {id:'parents:'+g.ids.join('|'),ids:g.ids,children:g.children.slice(),
@@ -2478,6 +2478,114 @@ function showProfile(id){var p=byId(id);if(!p)return;markSelected(id);var parent
 function historyForm(id,personId){var h=history.find(function(x){return x.id===id})||{},body='<form id="historyForm"><div class="formGrid"><label class="full">Event / title *<input name="title" required value="'+esc(h.title||'')+'" placeholder="e.g. Family moved from Kurukshetra"></label><label>Date (optional)<input name="date" type="date" value="'+esc(h.date||'')+'"></label><label>Related family member<select name="personId"><option value="">Whole family</option>'+people.map(function(p){return opt(p,h.personId||personId)}).join('')+'</select></label><label class="full">Story or event<textarea name="story" placeholder="What happened? Who told you about it?">'+esc(h.story||'')+'</textarea></label><label class="full">Evidence / source<textarea name="source" placeholder="Elder’s recollection, photograph, document or Haridwar bahi reference">'+esc(h.source||'')+'</textarea></label></div><div class="actions"><button class="btn primary" type="submit">Save family history</button></div></form>';openModal(h.id?'Edit history entry':'Add to family Bahi',body);
  $('historyForm').onsubmit=function(e){e.preventDefault();var f=new FormData(this),item=h.id?h:{id:uid()};['title','date','personId','story','source'].forEach(function(k){item[k]=String(f.get(k)||'')});if(!h.id)history.push(item);saveHistory();closeModal();nav('history')}
 }
+
+/* Printed family trees are deliberately vector, multipage, and independent
+   of the current viewport/zoom. Each saved couple or parental group prints
+   clearly with its children (oldest first), one family unit per page. */
+function treePersonExport(p){
+ return {id:p.id,name:p.name,birth:p.birth?writtenDate(p.birth):
+   knownBirthYear(p)!==null?'Birth year '+knownBirthYear(p):'Birth date unknown',
+   departed:isDeparted(p),gender:p.gender||''};
+}
+function makeTreePrintDocument(scope){
+ var model=familyForestModel(),current=currentFamilyChoice(model),
+     choices=scope==='all'?familyChoices(model):current?[current]:[];
+ var sections=[];
+ choices.forEach(function(choice){
+  if(!choice)return;
+  var members=choice.branch?choice.branch.members:model.household;
+  if(!members.length)return;
+  var groups=chartFamilyGroups(model,choice),used=new Set(),units=[];
+  groups.forEach(function(g){
+   var parents=g.parents.map(treePersonExport),
+       children=g.childrenPeople.map(treePersonExport);
+   if(!parents.length)return;
+   units.push({id:g.id,heading:parents.map(function(p){return p.name}).join(' + '),
+     parents:parents,children:children,suggested:!!g.suggested});
+   parents.forEach(function(p){used.add(p.id)});
+   children.forEach(function(p){used.add(p.id)});
+  });
+  members.forEach(function(p){
+   if(!used.has(p.id))units.push({id:'single:'+p.id,heading:p.name,
+     parents:[treePersonExport(p)],children:[],suggested:false});
+  });
+  if(!units.length)return;
+  sections.push({id:choice.id,title:choice.branch?choice.branch.title:'Our household',
+    subtitle:choice.label||'Family tree',peopleCount:members.length,groups:units});
+ });
+ return {title:'Shakhayein · Family Tree',created:new Date().toISOString(),
+   scope:scope,sections:sections};
+}
+function makeTreePrintHTML(report){
+ // Web/GitHub Pages fallback: a printable booklet, not a screenshot.
+ var css='@page{size:A4 landscape;margin:18mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#263e30;margin:0}'+
+  '.page{break-after:page;page-break-after:always;position:relative;min-height:160mm}h1{color:#205b42;font-size:22pt;margin:0 0 7mm}h2{font-size:14pt;margin:0 0 3mm}'+
+  '.subtitle{font-size:10pt;color:#738276;border-bottom:1px solid #c9dccb;padding-bottom:8mm}'+
+  '.parents,.children{display:flex;justify-content:center;gap:7mm;flex-wrap:wrap}'+
+  '.person{width:42mm;min-height:20mm;border:1px solid #8ebfa0;border-radius:3mm;padding:4mm;background:#f3faf4;text-align:center;overflow-wrap:anywhere}'+
+  '.person strong{display:block;font-size:11pt}.person small{display:block;color:#6b8070;font-size:9pt;margin-top:2mm}'+
+  '.couple{border:2px solid #6fa983;border-radius:4mm;display:flex;width:max-content;max-width:100%;margin:15mm auto 0;padding:4mm;gap:4mm;position:relative}'+
+  '.stem{height:23mm;border-left:2px solid #6d9a7a;width:1px;margin:0 auto}'+
+  '.children{border-top:2px solid #6d9a7a;padding-top:5mm;margin:0 auto}'+
+  '.grouphead{font-size:12pt;color:#527760;text-align:center;margin:9mm 0 4mm}.footer{position:absolute;bottom:0;color:#85958b;font-size:8pt}';
+ var pages='';
+ report.sections.forEach(function(sec){
+  sec.groups.forEach(function(g){
+   var chunks=[];for(var i=0;i<g.children.length;i+=4)chunks.push(g.children.slice(i,i+4));
+   if(!chunks.length)chunks=[[]];
+   chunks.forEach(function(children,index){
+    var box=function(p){return '<div class="person"><strong>'+esc(p.name)+'</strong><small>'+esc(p.birth)+'</small>'+
+      (p.departed?'<small>In memory</small>':'')+'</div>'};
+    pages+='<section class="page"><h1>🌳 Shakhayein</h1><h2>'+esc(sec.title)+'</h2>'+
+      '<div class="subtitle">'+esc(g.heading)+' · '+sec.peopleCount+' members in this branch'+
+      (chunks.length>1?' · Continued '+(index+1)+'/'+chunks.length:'')+'</div>'+
+      '<div class="grouphead">'+(g.suggested?'Possible co-parent — please verify':'Couple / parents')+'</div>'+
+      '<div class="couple">'+g.parents.map(box).join('')+'</div>'+
+      (children.length?'<div class="stem"></div><div class="children">'+children.map(box).join('')+'</div>':
+       '<div class="grouphead">No children recorded in this family unit</div>')+
+      '<div class="footer">Shakhayein family register · Printed family relationships come from saved records</div></section>';
+   });
+  });
+ });
+ return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Shakhayein Family Tree</title><style>'+css+
+  '</style></head><body>'+pages+'</body></html>';
+}
+function exportTreePDF(destination,scope){
+ var doc=makeTreePrintDocument(scope);
+ if(!doc.sections.length){alert('Add a family member before exporting the family tree.');return}
+ if(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.shakhayein){
+  window.webkit.messageHandlers.shakhayein.postMessage({kind:'treeExport',
+   destination:destination==='print'?'print':'share',document:doc});
+ }else{
+  // For the web app, save printable HTML; browsers offer Print → Save as PDF.
+  var filename='Shakhayein-Family-Tree-Print.html';
+  var printable=makeTreePrintHTML(doc);
+  download(filename,printable,'text/html');
+  alert('Printable family tree downloaded. Open it in your browser and choose Print → Save as PDF.');
+ }
+}
+function showTreeExportDialog(destination){
+ menu(false);
+ if(!people.length){alert('Add family members first, then print your family tree.');return}
+ var model=familyForestModel(),current=currentFamilyChoice(model),choices=familyChoices(model),
+     label=current?current.label:'Current family tree';
+ var body='<p class="muted">Print or save your entire family tree, not just what fits on the phone screen. Every couple and their children get a clear landscape page, including later generations.</p>'+
+ '<label>What should the document contain?<select id="treeExportScope">'+
+  '<option value="current">Currently selected family · '+esc(label)+'</option>'+
+  '<option value="all">All recorded family branches ('+choices.length+')</option></select></label>'+
+ '<div class="notice">A4 landscape pages · husband and wife together · children beneath the correct parents · full names and birthdays included · no artificial birth years.</div>'+
+ '<p class="muted">The result uses your saved family relationships. A suggested co-parent is marked as unconfirmed until you update the record.</p>'+
+ '<div class="actions"><button class="btn primary" id="createTreeExport">'+
+   (destination==='print'?'🖨 Print family tree':'⬇ Create PDF')+'</button>'+
+   '<button class="btn" id="cancelTreeExport">Cancel</button></div>';
+ openModal(destination==='print'?'Print family tree':'Save family tree as PDF',body);
+ $('cancelTreeExport').onclick=closeModal;
+ $('createTreeExport').onclick=function(){
+  var scope=$('treeExportScope').value;
+  closeModal();exportTreePDF(destination,scope);
+ };
+}
+
 function download(name,content,type){var b=new Blob([content],{type:type||'application/octet-stream'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},5000)}
 function backup(){download('Shakhayein-Family-Archive.json',JSON.stringify({format:'shakhayein-archive-v2',version:2,people:people,history:history,selfId:selfId,selectedId:selectedId,generationLabels:generationLabels,menuAnimations:motionEnabled,treeMode:treeMode,activeFamilyId:activeFamilyId,chartDisplayPreference:chartDisplayPreference,settings:JSON.parse(localStorage.getItem(SETKEY)||'{}')},null,2),'application/json')}
 function ics(){var lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Shakhayein//Family Birthdays//EN'];people.forEach(function(p){var b=birthdayInfo(p);if(!b)return;var dateStr=b.date.getFullYear()+String(b.date.getMonth()+1).padStart(2,'0')+String(b.date.getDate()).padStart(2,'0');lines.push('BEGIN:VEVENT','UID:'+p.id+'@shakhayein','DTSTART;VALUE=DATE:'+dateStr,'RRULE:FREQ=YEARLY','SUMMARY:'+p.name.replace(/[,;\\\n]/g,' ')+' birthday','BEGIN:VALARM','TRIGGER:-P'+($('lead').value||'7')+'D','ACTION:DISPLAY','DESCRIPTION:Family birthday reminder','END:VALARM','END:VEVENT')});lines.push('END:VCALENDAR');download('Shakhayein-Family-Birthdays.ics',lines.join('\r\n'),'text/calendar')}
@@ -2532,6 +2640,8 @@ $('selfBtn').onclick=function(){if(byId(selfId))showProfile(selfId);else openSet
 $('quickChildren').onclick=function(){var me=byId(selfId);if(!me){openSetup();return}var parents=me.parents.map(byId).filter(Boolean);childCountForm((parents[0]||me).id)};
 $('closeModal').onclick=closeModal;$('modalWrap').onclick=function(e){if(e.target===this)closeModal()};
 $('search').oninput=render;$('newHistory').onclick=function(){historyForm(null,null)};
+$('menuPrintTree').onclick=function(){showTreeExportDialog('print')};
+$('menuSaveTreePDF').onclick=function(){showTreeExportDialog('share')};
 $('backupBtn').onclick=$('backupAgain').onclick=backup;$('restoreBtn').onclick=function(){$('restoreFile').click()};
 $('restoreFile').onchange=async function(){var file=this.files[0];if(!file)return;try{var obj=JSON.parse(await file.text());var pp=Array.isArray(obj)?obj:obj.people;if(!Array.isArray(pp))throw new Error('Invalid family archive');if(!confirm('Restore '+pp.length+' people? This replaces local family records.'))return;people=pp.map(norm);history=Array.isArray(obj.history)?obj.history:[];selfId=obj.selfId||people[0]?.id||'';selectedId=obj.selectedId||selfId;relationshipFocusId='';generationLabels=obj.generationLabels&&typeof obj.generationLabels==='object'?obj.generationLabels:{};localStorage.setItem('shakhayein-generation-labels-v1',JSON.stringify(generationLabels));localStorage.setItem('shakhayein-selected-id',selectedId);localStorage.setItem(SELF,selfId);localStorage.setItem(HISTORY,JSON.stringify(history));if(obj.settings&&typeof obj.settings==='object'){localStorage.setItem(SETKEY,JSON.stringify(obj.settings));$('lead').value=String(obj.settings.lead??7)}if(typeof obj.menuAnimations==='boolean'){motionEnabled=obj.menuAnimations;localStorage.setItem('shakhayein-menu-motion',motionEnabled?'on':'off');document.body.classList.toggle('no-animations',!motionEnabled);$('menuAnimations').checked=motionEnabled}if(obj.treeMode==='overview'||obj.treeMode==='chart'){treeMode=obj.treeMode;localStorage.setItem('shakhayein-tree-mode',treeMode)}if(['auto','focus','full'].includes(obj.chartDisplayPreference)){chartDisplayPreference=obj.chartDisplayPreference;localStorage.setItem('shakhayein-chart-layout',chartDisplayPreference)}activeFamilyId=obj.activeFamilyId||'';if(activeFamilyId)localStorage.setItem('shakhayein-active-family',activeFamilyId);save();alert('Family archive restored')}catch(err){alert('Cannot read archive: '+err.message)}this.value=''};
 $('exportCalendar').onclick=$('calendarSettings').onclick=ics;
