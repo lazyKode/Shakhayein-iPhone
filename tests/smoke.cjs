@@ -12,7 +12,7 @@ const makeWindow=(before)=>new JSDOM(html,{
  url:'https://shakhayein.test/',
  runScripts:'dangerously',pretendToBeVisual:true,
  virtualConsole:(()=>{const vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.message));return vc})(),
- beforeParse(win){win.scrollTo=()=>{};win.alert=x=>alerts.push(x);win.confirm=()=>true;if(before)before(win)}
+ beforeParse(win){win.scrollTo=()=>{};win.alert=x=>alerts.push(x);win.confirm=()=>true;win.localStorage.setItem('shakhayein-chart-layout','full');if(before)before(win)}
 });
 const dom=makeWindow(), d=dom.window.document, Event=dom.window.Event;
 const data=()=>JSON.parse(dom.window.localStorage.getItem('kinship-family-v1')||'[]');
@@ -669,3 +669,90 @@ try{
  cd.querySelector('#skipSplash').click();
  console.log('✓ Rajesh and Savita both feed shared parent junction and one sibling bus to Payal and Ayush in both views');
 }finally{coupleDom.window.close()}
+
+
+// Large family visual hierarchy: the default chart shows one couple and their
+// direct children, rather than shrinking a 25-person, 3-generation forest.
+const bigFamily=[
+ {id:'deav',name:'Deavinder Sharma',gender:'male',birth:'1954-05-01',parents:[],spouses:['rajni'],siblingOf:''},
+ {id:'rajni',name:'Rajni Sharma',gender:'female',birth:'1958-09-25',parents:[],spouses:['deav']},
+ {id:'alankar',name:'Alankar Sharma',gender:'male',birth:'1987-10-31',parents:['deav','rajni'],spouses:['payal']},
+ {id:'payal',name:'Payal Gupta',gender:'female',birth:'1989-08-21',parents:[],spouses:['alankar']},
+ {id:'shobhit',name:'Shobhit Sharma',gender:'male',birth:'1990-03-10',parents:['deav','rajni'],spouses:[]},
+ {id:'baby',name:'Young Family Member',gender:'female',birth:'--12-03',parents:['alankar','payal'],spouses:[]}
+];
+for(let i=1;i<=5;i++){
+ const u='uncle'+i,a='aunt'+i,c='cousin'+i,b='branchbaby'+i;
+ bigFamily.push({id:u,name:'Paternal Uncle '+i,gender:'male',birth:(1947+i)+'-01-01',
+  parents:[],spouses:[a],siblingOf:'deav'});
+ bigFamily.push({id:a,name:'Paternal Aunt '+i,gender:'female',birth:(1950+i)+'-03-20',
+  parents:[],spouses:[u]});
+ bigFamily.push({id:c,name:'Cousin '+i,gender:'male',birth:(1980+i)+'-11-01',
+  parents:[u,a],spouses:[]});
+ bigFamily.push({id:b,name:'Grandchild '+i,gender:'female',birth:'--07-04',
+  parents:[c],spouses:[]});
+}
+const bigDom=makeWindow(win=>{
+ Object.defineProperty(win,'innerWidth',{configurable:true,value:390});
+ Object.defineProperty(win,'innerHeight',{configurable:true,value:844});
+ win.localStorage.setItem('kinship-family-v1',JSON.stringify(bigFamily));
+ win.localStorage.setItem('shakhayein-self-id','alankar');
+ win.localStorage.setItem('shakhayein-tree-mode','chart');
+ win.localStorage.setItem('shakhayein-chart-layout','auto');
+ win.HTMLElement.prototype.scrollTo=function(args){this.scrollLeft=args?.left||0};
+});
+const bd=bigDom.window.document,BE=bigDom.window.Event;
+try{
+ assert(bigFamily.length>=25,'Simulates at least 25 people');
+ assert.equal(bd.querySelector('#tree').classList.contains('chart-mode'),true,'Chart opens on larger-family fixture');
+ assert(bd.querySelector('#chartExploreBar').classList.contains('entire')===false,
+  'Chart automatically chooses Family Focus for large branches');
+ assert(bd.querySelector('#chartFocusMode').classList.contains('active'),'One family is the default reading mode');
+ assert.equal(bd.querySelector('#chartFocusMode').getAttribute('aria-pressed'),'true');
+ const groupOptions=[...bd.querySelector('#chartFamilyGroup').options];
+ assert(groupOptions.length>=7,'Provides separate group navigation rather than flattening 25 family members');
+ assert(groupOptions.some(x=>x.textContent.includes('Deavinder Sharma')&&x.textContent.includes('Rajni Sharma')),
+  'Father and mother have a clearly labeled family unit');
+ assert(groupOptions.some(x=>x.textContent.includes('Paternal Uncle')),
+  'Other paternal couples appear as selectable family groups');
+ const first=bd.querySelector('#chartFamilyGroup').selectedOptions[0]?.textContent||'';
+ assert(first.includes('Deavinder')&&first.includes('Rajni'),'Default group shows the parent couple that connects directly to user');
+ const shown=[...bd.querySelectorAll('#treeWorld .treeNode.genePerson')].map(x=>x.dataset.open);
+ assert.deepEqual(new Set(shown),new Set(['deav','rajni','alankar','payal','shobhit']),
+  'Focus contains only the two parents, their children, and direct child spouse');
+ assert(!shown.includes('uncle1'),'Other uncle families are not cluttering the focused view');
+ assert(bd.querySelector('[data-parent-couple="deav,rajni"]'),'Focus shows one prominent two-parent box');
+ assert.equal(bd.querySelectorAll('.geneParentLink.parentLeg[data-parents="deav,rajni"]').length,2,
+  'Both parents share one junction');
+ assert(bd.querySelectorAll('.geneParentLink.siblingBus[data-parents="deav,rajni"]').length===1,
+  'One sibling bus for all children');
+ assert(bd.querySelector('.geneChildDrop[data-child="alankar"]'));
+ assert(bd.querySelector('.geneChildDrop[data-child="shobhit"]'));
+ assert(bd.querySelector('[data-focus-child="alankar"]'),'Child family can be explored without showing every generation');
+ const focusedWidth=parseFloat(bd.querySelector('#treeWorld').style.width);
+ assert(focusedWidth<1400,'Focus is a compact readable segment, not the width of the complete tree');
+ bd.querySelector('#chartNextFamily').click();
+ const after=bd.querySelector('#chartFamilyGroup').value;
+ assert(after!==groupOptions[0].value,'Next control navigates to a different couple family');
+ assert.equal(bd.querySelectorAll('#treeWorld .chartFocusDescription').length,1,'Next family replaces prior focused branch');
+ bd.querySelector('#chartFocusMode').click();
+ const groupChoice=[...bd.querySelector('#chartFamilyGroup').options].find(x=>x.textContent.includes('Deavinder Sharma'));
+ bd.querySelector('#chartFamilyGroup').value=groupChoice.value;
+ bd.querySelector('#chartFamilyGroup').dispatchEvent(new BE('change',{bubbles:true}));
+ bd.querySelector('[data-focus-child="alankar"]').click();
+ assert(bd.querySelector('.chartFocusDescription').textContent.includes('Alankar Sharma'),
+  'Explore descendants drills from parental family into child’s couple');
+ assert(bd.querySelector('#treeWorld .treeNode[data-open="baby"]'),'Grandchild visible only after drilling into next generation');
+ bd.querySelector('#chartEntireMode').click();
+ assert(bd.querySelector('#chartExploreBar').classList.contains('entire'),'Entire tree is visibly selected as secondary mode');
+ assert(bd.querySelectorAll('#treeWorld .treeNode.genePerson').length>19,
+  'Full tree remains available by explicit request');
+ assert(bd.querySelector('#chartEntireMode').getAttribute('aria-pressed')==='true');
+ bd.querySelector('#chartFocusMode').click();
+ assert.equal(bd.querySelector('#chartFocusMode').getAttribute('aria-pressed'),'true');
+ assert(bd.querySelectorAll('#treeWorld .treeNode.genePerson').length<8,'Focus restores a readable limited number of cards');
+ assert.equal(bigDom.window.localStorage.getItem('shakhayein-chart-layout'),'focus',
+  'Manually selected Focus mode is remembered');
+ bd.querySelector('#skipSplash').click();
+ console.log('✓ 25-member family defaults to couple-focused reading; adjacent group and descendant navigation; full tree stays optional');
+}finally{bigDom.window.close()}
