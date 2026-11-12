@@ -483,6 +483,22 @@ body.no-effects .forestPerson{animation:none}
  #tree.chart-mode:not(.route-mode) .treeViewport{top:calc(var(--chrome-height) + 148px)!important;height:calc(100dvh - var(--chrome-height) - 148px)!important}
  #tree.chart-mode.route-mode .treeViewport{top:calc(var(--chrome-height) + 97px)!important;height:calc(100dvh - var(--chrome-height) - 97px)!important}
 }
+
+/* One marriage is ONE visible party: a rectangle contains BOTH spouses. */
+.geneCoupleUnit.spouseUnit,.forestCoupleUnit.spouseUnit{
+ border:2px solid #529d72;border-radius:19px;background:rgba(203,234,211,.32);
+ box-shadow:0 4px 18px #2e6b4820;
+}
+.geneCoupleUnit.spouseUnit>span,.forestCoupleUnit.spouseUnit>span{
+ background:#d9efe0;color:#236b45;border:1px solid #95c5a4;
+ text-transform:uppercase;letter-spacing:.12em;font-size:10px;padding:4px 11px;
+}
+.geneCoupleUnit.spouseUnit.potential,.forestCoupleUnit.spouseUnit.potential{
+ border-style:dashed;border-color:#c3a16d;background:rgba(251,240,214,.38)
+}
+.geneCoupleUnit.spouseUnit.potential>span,.forestCoupleUnit.spouseUnit.potential>span{
+ background:#fff3d8;border-color:#d8b988;color:#826136;letter-spacing:.04em;
+}
 </style></head>
 <body>
 <div class="appChrome" id="appChrome">
@@ -1722,8 +1738,37 @@ function groupedParentFamilies(nodes){
  });
  return Object.keys(families).map(function(key){return families[key]});
 }
+
+/* Marriage/partnership is a first-class visual unit, independent of
+   parenthood. Every visible spouse pair gets ONE surrounding rectangle even
+   when they have no children. Parent links are added separately below it. */
+function renderSpouseCoupleUnits(nodes,cardW,cardH,kind){
+ var frames='',pairs=new Set(),drawn=new Set(),parents=groupedParentFamilies(nodes),isForest=kind==='forest';
+ var uncertain=new Set(parents.filter(function(g){return g.suggested&&g.ids.length===2}).map(function(g){return g.ids.join('|')}));
+ var parentPairs=new Set(parents.filter(function(g){return g.ids.length===2}).map(function(g){return g.ids.join('|')}));
+ people.forEach(function(p){
+  (p.spouses||[]).forEach(function(id){
+   if(!nodes[p.id]||!nodes[id])return;
+   var ids=[p.id,id].sort(),pair=ids.join('|'),a=nodes[p.id],b=nodes[id];
+   if(drawn.has(pair)||a.y!==b.y)return;
+   drawn.add(pair);
+   var left=Math.min(a.x,b.x),right=Math.max(a.x,b.x)+cardW;
+   if(right-left>cardW*2+72)return; // don't cover an unrelated card
+   var possible=uncertain.has(pair),hasChild=parentPairs.has(pair),
+       cls=isForest?'forestCoupleUnit':'geneCoupleUnit',
+       label=possible?'Couple · check co-parent':'Couple';
+   frames+='<div class="'+cls+' spouseUnit'+(possible?' potential':'')+
+     '" data-couple="'+esc(ids.join(','))+'"'+(hasChild?' data-parent-couple="'+esc(ids.join(','))+'"':'')+
+     ' aria-label="'+esc(a.p.name+' and '+b.p.name+' as a couple')+'" style="left:'+(left-8)+'px;top:'+(a.y-12)+
+     'px;width:'+(right-left+16)+'px;height:'+(cardH+24)+'px"><span>'+esc(label)+'</span></div>';
+   pairs.add(pair);
+  });
+ });
+ return {frames:frames,pairs:pairs,parentPairs:parentPairs};
+}
+
 function renderParentCouples(nodes,cardW,cardH,kind){
- var groups=groupedParentFamilies(nodes),svg='',frames='',isForest=kind==='forest';
+ var groups=groupedParentFamilies(nodes),couples=renderSpouseCoupleUnits(nodes,cardW,cardH,kind),svg='',frames=couples.frames,isForest=kind==='forest';
  var linkClass=isForest?'forestParentLink':'geneParentLink';
  groups.forEach(function(group,i){
   var parents=group.ids.map(function(id){return nodes[id]}),children=group.children.map(function(id){return nodes[id]});
@@ -1744,11 +1789,13 @@ function renderParentCouples(nodes,cardW,cardH,kind){
    svg+='<circle class="'+(isForest?'forestJunction':'geneJunction')+infer+'" data-family-junction="'+parentLabel+'" cx="'+sum+'" cy="'+joinY+'" r="5"/>';
    var left=Math.min.apply(null,parents.map(function(n){return n.x})),
        right=Math.max.apply(null,parents.map(function(n){return n.x+cardW}));
-   if(right-left<=cardW*2+72){
+   // Spouses already have a dedicated couple rectangle, even without children.
+   // Co-parents not recorded as spouses get a separate two-parent rectangle.
+   if(right-left<=cardW*2+72&&!couples.pairs.has(group.ids.join('|'))){
     var title=group.suggested?'Check co-parent':'Parents';
     frames+='<div class="'+(isForest?'forestCoupleUnit':'geneCoupleUnit')+(group.suggested?' potential':'')+
-      '" data-parent-couple="'+parentLabel+'" style="left:'+(left-7)+'px;top:'+(Math.min.apply(null,parents.map(function(n){return n.y}))-9)+
-      'px;width:'+(right-left+14)+'px;height:'+(cardH+19)+'px"><span>'+title+'</span></div>';
+      '" data-parent-couple="'+parentLabel+'" style="left:'+(left-8)+'px;top:'+(Math.min.apply(null,parents.map(function(n){return n.y}))-12)+
+      'px;width:'+(right-left+16)+'px;height:'+(cardH+24)+'px"><span>'+title+'</span></div>';
    }
   }else{
    svg+='<path class="'+cls+' parentLeg" data-parents="'+parentLabel+'" d="M'+sum+' '+sourceY+' V'+joinY+'"/>';
