@@ -953,6 +953,37 @@ function familyOverviewCard(p){
 
 /* Family Forest v5: parental bloodlines stay independent, marriage joins only
    the household. All members at one generation occupy one unwrapped row. */
+/* A record is unlinked ONLY if there is no recorded path to the focal person.
+   This includes reciprocal siblings, parents, children and spouses, rather than
+   guessing from names or which group the layout engine happened to assign. */
+function connectedToSelf(){
+ var linked=new Set(),queue=byId(selfId)?[selfId]:people.length?[people[0].id]:[];
+ for(var i=0;i<queue.length&&i<4000;i++){
+  var id=queue[i];
+  if(linked.has(id))continue;
+  linked.add(id);
+  familyNeighbors(id).forEach(function(edge){if(!linked.has(edge.id))queue.push(edge.id)});
+ }
+ return linked;
+}
+function connectionBridgeToSelf(ids){
+ var selected=new Set(ids);
+ ids.forEach(function(id){
+  var path=relationshipPath(selfId,id);
+  path.forEach(function(step){selected.add(step.id)});
+ });
+ // Show the other recorded parent of a child along its relationship path,
+ // but do not import that co-parent's own ancestors.
+ var onPath=Array.from(selected);
+ onPath.forEach(function(id){
+  var child=byId(id);
+  if(child&&child.parents.length===2){
+   child.parents.forEach(function(pid){if(byId(pid))selected.add(pid)});
+  }
+ });
+ return people.filter(function(p){return selected.has(p.id)});
+}
+
 function familyForestModel(){
  var gen=generations(),me=byId(selfId)||people[0],partners=me?me.spouses.map(byId).filter(Boolean):[];
  var household=new Set(),blocked=new Set();
@@ -1034,12 +1065,24 @@ function familyForestModel(){
   if(mother)addBranch([mother.id],'maternal',me,0,mother);
   partners.forEach(function(partner,i){addBranch(partner.parents,'inlaws',partner,i,byId(partner.parents[0]))});
  }
- var leftovers=people.filter(function(p){return !assigned.has(p.id)});
+ // A leftover person can still be genuinely connected by marriage, sibling
+ // records or another saved relation. Don't mislabel them "unlinked".
+ var linkedToMe=connectedToSelf();
+ var leftovers=people.filter(function(p){return !assigned.has(p.id)&&linkedToMe.has(p.id)});
  while(leftovers.length){
-  addBranch([leftovers[0].id],'extended',null,branches.length,leftovers[0]);
-  var next=people.filter(function(p){return !assigned.has(p.id)});
-  if(next.length===leftovers.length)break; // corrupt orphan relationships never hang app
-  leftovers=next;
+  var seed=leftovers[0],oldCount=assigned.size;
+  addBranch([seed.id],'related',me,branches.length,seed);
+  if(assigned.size===oldCount){assigned.add(seed.id);break}
+  leftovers=people.filter(function(p){return !assigned.has(p.id)&&linkedToMe.has(p.id)});
+ }
+ // These records have NO path to the main family. Keep their existing internal
+ // parent/spouse/sibling links, but don't invent a path back to the user.
+ var unlinked=people.filter(function(p){return !linkedToMe.has(p.id)});
+ if(unlinked.length){
+  branches.push({id:'forest-unlinked-all',type:'unlinked',title:'Needs Family Connection',
+   subtitle:'RELATIONSHIP TO YOUR FAMILY NOT YET RECORDED',
+   members:unlinked,ancestralIds:unlinked.map(function(p){return p.id}),
+   root:unlinked[0],anchor:null});
  }
  // Show a COMPLETE lineage inside each selected ancestral tree:
  // ancestors, their children/grandchildren, and the spouses of descendants.
@@ -1047,7 +1090,13 @@ function familyForestModel(){
  // trees, but a spouse's unrelated parents and siblings are NEVER imported.
  // Keep ancestral IDs separate so family branches do not merge in storage.
  branches.forEach(function(branch){
-  branch.ancestralIds=branch.members.map(function(p){return p.id});
+  if(!branch.ancestralIds)branch.ancestralIds=branch.members.map(function(p){return p.id});
+  if(branch.type==='related'){
+   branch.members=connectionBridgeToSelf(branch.ancestralIds);
+   branch.title=branch.root?branch.root.name+"'s Family Connections":'Connected Relatives';
+   branch.subtitle='RECORDED RELATIONSHIP PATH TO YOU';
+   return;
+  }
   if(!['origin','maternal','inlaws'].includes(branch.type))return;
   var visible=new Set(branch.ancestralIds);
   household.forEach(function(id){visible.add(id)});
@@ -1208,8 +1257,8 @@ function renderForestBranch(branch,model){
    paths+='<path class="forestToHousehold" d="M'+x+' '+y+' V'+(geo.height-9)+'" stroke="#93b69b" stroke-dasharray="5 5" fill="none"/>';
   }
  }
- var badge=branch.type==='origin'?'🌿':branch.type==='maternal'||branch.type==='maternal-uncle'?'🌺':branch.type==='inlaws'?'🌸':'🌳',
-     source=branch.type==='origin'?'FATHER’S FAMILY':branch.type==='maternal'?'MOTHER’S FAMILY':branch.type==='maternal-uncle'?'MOTHER’S BROTHER’S FAMILY':branch.type==='inlaws'?'YOUR SPOUSE’S FAMILY':'EXTENDED FAMILY',
+ var badge=branch.type==='origin'?'🌿':branch.type==='maternal'||branch.type==='maternal-uncle'?'🌺':branch.type==='inlaws'?'🌸':branch.type==='unlinked'?'🔗':'🌳',
+     source=branch.type==='origin'?'FATHER’S FAMILY':branch.type==='maternal'?'MOTHER’S FAMILY':branch.type==='maternal-uncle'?'MOTHER’S BROTHER’S FAMILY':branch.type==='inlaws'?'YOUR SPOUSE’S FAMILY':branch.type==='unlinked'?'RELATIONSHIP NOT RECORDED':'EXTENDED FAMILY',
      anchor=branch.anchor&&branch.members.some(function(p){return p.id===branch.anchor.id})?
    '<span>↳ Includes descendants, spouses and children · other family ancestors stay separate</span>':
    branch.anchor?'<button class="forestDescendant" type="button" data-open="'+esc(branch.anchor.id)+'">↳ Continues to '+esc(branch.anchor.name)+'</button>':'';
@@ -1312,7 +1361,7 @@ function maternalUncleBranches(model){
 function familyChoices(model){
  var opts=model.branches.map(function(branch){
   var label=branch.type==='origin'?"Father's side":branch.type==='maternal'?"Mother's side":
-    branch.type==='inlaws'?"Partner's side":"Unlinked relatives";
+    branch.type==='inlaws'?"Partner's side":branch.type==='related'?"Other connected relatives":"Unlinked relatives · Needs connection";
   return {id:branch.id,label:label+' · '+branch.title,branch:branch};
  });
  maternalUncleBranches(model).forEach(function(branch){
@@ -1567,7 +1616,7 @@ function renderTree(){
  section.classList.remove('route-mode');
  var layout=computeGenealogyChart(model,chartScope),lines=genealogyChartConnectors(layout);
  var worldW=layout.width,worldH=layout.height,background='',guides='',cards='',labels='';
- var colorIcon={origin:'🌿',maternal:'🌺','maternal-uncle':'🌺',household:'⌂',inlaws:'🌸',extended:'✦'};
+ var colorIcon={origin:'🌿',maternal:'🌺','maternal-uncle':'🌺',household:'⌂',inlaws:'🌸',extended:'✦',related:'🌳',unlinked:'🔗'};
  layout.zones.forEach(function(z){
   background+='<section class="chartLane chartLane-'+esc(z.type)+'" data-chart-family="'+esc(z.type)+'" style="left:'+z.x+'px;top:20px;width:'+z.width+'px;height:'+(worldH-36)+'px">'+
    '<div class="chartLaneHeader"><span class="chartLaneMark">'+(colorIcon[z.type]||'✦')+'</span><div class="chartLaneText"><strong>'+esc(z.title)+'</strong><span>'+esc(z.subtitle)+'</span></div>'+
