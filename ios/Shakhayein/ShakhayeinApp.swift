@@ -343,8 +343,8 @@ private enum FamilyTreePDF {
         guard !pages.isEmpty else { return Data() }
         let format = UIGraphicsPDFRendererFormat()
         format.documentInfo = [
-            kCGPDFContextTitle: "Shakhayein - Family Tree",
-            kCGPDFContextCreator: "Shakhayein iPhone"
+            (kCGPDFContextTitle as String): "Shakhayein - Family Tree",
+            (kCGPDFContextCreator as String): "Shakhayein iPhone"
         ]
         let renderer = UIGraphicsPDFRenderer(bounds: page, format: format)
         return renderer.pdfData { output in
