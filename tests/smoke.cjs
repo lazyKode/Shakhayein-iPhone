@@ -53,6 +53,17 @@ assert(d.querySelector('[data-start-tree]'),'Tree must offer a first-person acti
 assert(d.querySelector('#zoomDownFloat')&&d.querySelector('#zoomUpFloat')&&d.querySelector('#zoomFitFloat'),'Persistent zoom controls required');
 assert(d.querySelector('#treePan'),'Scaled scroll area exists');
 assert(d.querySelector('#appChrome'),'The app should have a dedicated top toolbar');
+assert(d.querySelector('#enableNotifications'),'Settings must offer native iPhone notification permission');
+assert(d.querySelector('#enableBirthdaysQuick'),'Birthday list has a quick enable action');
+assert(d.querySelector('#testBirthdayNotification'),'Notifications can be tested on the phone');
+assert(d.querySelector('#refreshBirthdayNotifications'),'Notification status can be refreshed');
+assert.equal(typeof dom.window.shakhayeinNativeNotifications,'function','Native permission/scheduler status bridge is present');
+dom.window.shakhayeinNativeNotifications({status:'enabled',count:4,detail:'Birthdays scheduled'});
+assert(d.querySelector('#notificationStatus').textContent.includes('4 alerts scheduled'),'Notification status shows actual scheduled alert count');
+assert(d.querySelector('#notificationStatusDetail').textContent.includes('Birthdays scheduled'),'Native alert status detail reaches UI');
+dom.window.shakhayeinNativeNotifications({status:'denied',detail:'Open iPhone Settings'});
+assert(d.querySelector('#notificationState').dataset.state==='denied','Denied permissions are clearly displayed');
+
 assert(d.querySelector('#appChrome #menuToggle'),'Menu must sit inside top toolbar');
 assert(html.includes('top:var(--chrome-height)'),'Tree viewport must reserve header space');
 assert(d.querySelectorAll('.splashTree .splashRoot').length>=5,'Splash should have growing roots');
@@ -305,9 +316,11 @@ dom.window.close();
 // Popup only when opening the app with a living birthday in the next seven days
 const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);
 const birth='1980-'+String(tomorrow.getMonth()+1).padStart(2,'0')+'-'+String(tomorrow.getDate()).padStart(2,'0');
+const yearless='--'+String(tomorrow.getMonth()+1).padStart(2,'0')+'-'+String(tomorrow.getDate()).padStart(2,'0');
 const popupDom=makeWindow(win=>{
  win.localStorage.setItem('kinship-family-v1',JSON.stringify([
  {id:'living1',name:'Birthday Tomorrow',birth,parents:[],spouses:[]},
+ {id:'living2',name:'Birthday Year Unknown',birth:yearless,parents:[],spouses:[]},
  {id:'dead1',name:'Departed Relative',birth,parents:[],spouses:[],deceased:true}
  ]));
 });
@@ -318,6 +331,9 @@ setTimeout(()=>{
  assert(popup.querySelector('#overviewViewport .forestPerson[data-open="living1"]')?.textContent.includes('Birthday Tomorrow'),'Existing birthday member is visible in the new Family view');
  assert(popup.querySelector('#birthdayWrap').classList.contains('open'),'Upcoming birthday popup opens on app launch');
  assert(popup.querySelector('#birthdayPopupList').textContent.includes('Birthday Tomorrow'));
+ assert(popup.querySelector('#birthdayPopupList').textContent.includes('Birthday Year Unknown'),'Birthdays with no birth year appear in upcoming alerts');
+ assert(popup.querySelector('#birthdayList').textContent.includes('Birth year unknown'),'Unknown birth years never show fake ages');
+ assert(!popup.querySelector('#birthdayList').textContent.includes('Turning null'),'Unknown age must never display null');
  assert(!popup.querySelector('#birthdayPopupList').textContent.includes('Departed Relative'),'Deceased excluded from reminders');
  popup.querySelector('#closeBirthdays').click();
  assert(!popup.querySelector('#birthdayWrap').classList.contains('open'),'Birthday popup dismisses');
