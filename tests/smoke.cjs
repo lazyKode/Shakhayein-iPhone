@@ -767,6 +767,37 @@ try{
  assert(bd.querySelector('#chartExploreBar').classList.contains('entire'),'Entire tree is visibly selected as secondary mode');
  assert(bd.querySelectorAll('#treeWorld .treeNode.genePerson').length>19,
   'Full tree remains available by explicit request');
+
+ // Hierarchical spatial ownership: a child must be placed beneath THEIR parent
+ // couple, never at an unrelated position in a flat generation-wide row.
+ const getCard=id=>{
+  const el=bd.querySelector('#treeWorld .treeNode.genePerson[data-open="'+id+'"]');
+  assert(el,'Missing full-chart card '+id);
+  return {x:parseFloat(el.style.left),y:parseFloat(el.style.top)};
+ };
+ const middle=ids=>ids.reduce((sum,id)=>sum+getCard(id).x+90,0)/ids.length;
+ const coupleCenters=[],childCenters=[];
+ for(let i=1;i<=5;i++){
+  const uncle='uncle'+i,aunt='aunt'+i,cousin='cousin'+i,grandchild='branchbaby'+i;
+  const spouseGap=Math.abs(getCard(uncle).x-getCard(aunt).x);
+  assert.equal(spouseGap,208,'Spouses '+i+' must occupy adjacent cards in one unit');
+  assert.equal(getCard(uncle).y,getCard(aunt).y,'Spouses '+i+' share a generation');
+  const coupleX=middle([uncle,aunt]),childX=middle([cousin]),grandX=middle([grandchild]);
+  assert(Math.abs(coupleX-childX)<1,'Uncle '+i+' child must be centered DIRECTLY beneath the correct parent couple');
+  assert(Math.abs(childX-grandX)<1,'Grandchild '+i+' must be centered below their own parent');
+  assert(getCard(cousin).y>getCard(uncle).y,'Each child belongs in a lower generation');
+  assert(getCard(grandchild).y>getCard(cousin).y,'Grandchildren descend from their own parent');
+  coupleCenters.push(coupleX);
+  childCenters.push(childX);
+ }
+ assert(coupleCenters.every((x,i)=>i===0||x>coupleCenters[i-1]),
+   'Uncle and spouse family groups progress horizontally without crossing');
+ assert(childCenters.every((x,i)=>i===0||x>childCenters[i-1]),
+   'Each family child is under its correct parent group, never re-sorted across unrelated groups');
+ assert(Math.abs(middle(['deav','rajni'])-middle(['alankar','shobhit']))<140,
+   'Children of Deavinder and Rajni remain centered beneath them, not redistributed to other couples');
+ console.log('✓ Full chart has true parent-owned subtrees: five couples, five children and five grandchildren vertically aligned');
+
  assert(bd.querySelector('.geneCoupleUnit.spouseUnit[data-couple="deav,rajni"]'),
   'Full tree boxes married parents');
  assert(bd.querySelector('.geneCoupleUnit.spouseUnit[data-couple="alankar,payal"]'),
@@ -806,6 +837,25 @@ try{
  bd.querySelector('#modeOverview').click();
  assert(bd.querySelector('.forestCoupleUnit.spouseUnit[data-couple="'+newPair+'"]'),
   'Family overview also automatically groups newly married partners');
+
+ // The second visual mode shares the exact same parent-owned geometry.
+ const forest=bd.querySelector('#overviewViewport .forestBoard');
+ assert(forest,'Family overview uses the same hierarchical subtree engine');
+ function getForest(id){
+  const el=forest.querySelector('.forestPosition:has(.forestPerson[data-open="'+id+'"])');
+  assert(el,'Missing Family-mode card '+id);
+  return {x:parseFloat(el.style.left),y:parseFloat(el.style.top)};
+ }
+ for(let i=1;i<=5;i++){
+  const u=getForest('uncle'+i),a=getForest('aunt'+i),
+        child=getForest('cousin'+i),grand=getForest('branchbaby'+i);
+  const coupleX=(u.x+a.x)/2+75;
+  assert(Math.abs(child.x+75-coupleX)<1,'Family view: cousin '+i+' must be directly under the matching uncle and aunt');
+  assert(Math.abs(grand.x-child.x)<1,'Family view: grandchild '+i+' directly under their parent');
+  assert(child.y>u.y&&grand.y>child.y,'Family overview respects generations');
+ }
+ console.log('✓ Family overview also aligns each cousin directly under own uncle/aunt and each grandchild under own parent');
+
  bd.querySelector('#modeChart').click();
 
  bd.querySelector('#skipSplash').click();
