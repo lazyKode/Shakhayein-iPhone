@@ -376,7 +376,7 @@ const laneTypes=()=>[...nd.querySelectorAll('.chartLane')].map(x=>x.dataset.char
 try{
  assert(nd.querySelector('#tree').classList.contains('overview-mode'));
  assert.equal(nd.querySelectorAll('#forestRail .forestTree').length,1,'Only one ancestral tree is visible');
- assert.equal(nd.querySelector('#activeFamilySelect').options.length,5,'Father, Mother, Partner, Extended Family and Household are available');
+ assert.equal(nd.querySelector('#activeFamilySelect').options.length,6,'Father, Mother, Partner, maternal uncle, Extended and Household are available');
  assert.equal(nd.querySelector('#forestRail .forestTree').dataset.forestFamily,'origin');
  const brothers=['p1','p2','p3','f1','p4','p5'];
  const coords=brothers.map(position);
@@ -414,6 +414,18 @@ try{
  assert.equal(nd.querySelectorAll('#forestRail .forestTree').length,0);
  assert.equal(nd.querySelectorAll('.forestHousehold .forestPerson').length,2);
  // Extended family must show the bridge, not an isolated maternal uncle.
+ choose('maternal-uncle');
+ assert.equal(nd.querySelector('#forestRail .forestTree').dataset.forestFamily,'maternal-uncle','Maternal uncle has a dedicated independent family view');
+ const uncleBridge=['f1','m1','mu','self','wife'];
+ const unclePeople=Array.from(nd.querySelectorAll('#forestRail .forestPerson')).map(el=>el.dataset.open);
+ assert.deepEqual(new Set(unclePeople),new Set(uncleBridge),'Maternal uncle view contains parents, uncle, self and wife');
+ assert(nd.querySelector('.forestTree').textContent.includes('Maternal Uncle Example'),'Maternal uncle is the named branch focus');
+ assert.equal(position('f1').y,position('m1').y,'Father is alongside mother in maternal uncle view');
+ assert.equal(position('m1').y,position('mu').y,'Mother and her brother are in same generation');
+ assert.equal(position('self').y,position('wife').y,'User and wife remain adjacent in next generation');
+ assert(position('self').y>position('mu').y,'Descendants are beneath maternal uncle generation');
+ assert(!unclePeople.includes('f2'),'Wife’s parents are not imported into maternal uncle tree');
+ assert(!unclePeople.includes('p1'),'Father’s brothers are not imported');
  choose('extended');
  assert.equal(nd.querySelectorAll('#forestRail .forestTree').length,1,'Extended Family displays one coherent tree');
  assert.equal(nd.querySelector('.forestTree').dataset.forestFamily,'extended');
@@ -441,6 +453,13 @@ try{
  assert(nd.querySelector('.treeNode.genePerson[data-open="self"]'),'Partner chart includes husband');
  assert(nd.querySelector('.treeNode.genePerson[data-open="wife"]'),'Partner chart includes wife');
  assert(!nd.querySelector('.treeNode.genePerson[data-open="f1"]'),'Father not imported into in-laws chart');
+ choose('maternal-uncle');
+ assert.deepEqual(laneTypes(),['maternal-uncle'],'Chart switches to one maternal uncle family zone');
+ const chartBridge=['f1','m1','mu','self','wife'];
+ assert.deepEqual(new Set(Array.from(nd.querySelectorAll('.treeNode.genePerson')).map(el=>el.dataset.open)),new Set(chartBridge),'Chart also contains father, mother, uncle, self and wife');
+ assert(nd.querySelector('.geneSiblingLink'),'Maternal uncle and mother connected as siblings');
+ assert(nd.querySelector('.geneChildDrop[data-child="self"]'),'User linked to parents');
+ assert(nd.querySelectorAll('.geneMarriageLink').length>=2,'Father/mother and user/wife marriage links');
  choose('household');
  assert.deepEqual(laneTypes(),['household'],'Chart switches to shared household only');
  choose('extended');
