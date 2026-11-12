@@ -1191,12 +1191,50 @@ function jumpForestBranch(id){
  if(typeof pane.scrollTo==='function')try{pane.scrollTo({left:targetX,behavior:motionEnabled?'smooth':'auto'})}catch(e){pane.scrollLeft=targetX}
  else pane.scrollLeft=targetX;
 }
+/* Extended-family bridge view: display the recorded relationship between
+   maternal relatives and the user's own household. These are references to the
+   existing members, not duplicate family records or inferred connections. */
+function closeExtendedFamily(model){
+ var me=model.me,relatives=new Set(),parents=me?me.parents.map(byId).filter(Boolean):[];
+ if(me)relatives.add(me.id);
+ model.partners.forEach(function(partner){relatives.add(partner.id)});
+ parents.forEach(function(p){relatives.add(p.id)});
+ var mother=parents.find(function(p){return p.gender==='female'})||parents[1]||parents[0];
+ if(mother){
+  people.forEach(function(p){
+   if(areSiblings(mother,p))relatives.add(p.id);
+  });
+ }
+ // Continue both the direct line and the maternal uncle/aunt's recorded
+ // descendants; do not add ancestors of spouses by association.
+ var direct=Array.from(relatives);
+ for(var k=0;k<direct.length&&k<4000;k++){
+  var id=direct[k];
+  people.forEach(function(p){
+   if(!p.parents.includes(id)||relatives.has(p.id))return;
+   relatives.add(p.id);direct.push(p.id);
+  });
+ }
+ // Show partners beside relatives without importing those partners' families.
+ Array.from(relatives).forEach(function(id){
+  var p=byId(id);
+  if(!p)return;
+  (p.spouses||[]).forEach(function(spid){if(byId(spid))relatives.add(spid)});
+ });
+ var members=people.filter(function(p){return relatives.has(p.id)});
+ if(!members.length)return null;
+ return {id:'forest-extended-close',type:'extended',title:'Extended Family',
+  subtitle:'PARENTS · MATERNAL RELATIVES · YOUR HOUSEHOLD',
+  anchor:me,root:mother||me,members:members,ancestralIds:members.map(function(p){return p.id})};
+}
 function familyChoices(model){
  var opts=model.branches.map(function(branch){
   var label=branch.type==='origin'?"Father's side":branch.type==='maternal'?"Mother's side":
-    branch.type==='inlaws'?"Partner's side":"Extended family";
+    branch.type==='inlaws'?"Partner's side":"Unlinked relatives";
   return {id:branch.id,label:label+' · '+branch.title,branch:branch};
  });
+ var extended=closeExtendedFamily(model);
+ if(extended)opts.push({id:extended.id,label:'Extended Family · Connected relatives',branch:extended});
  if(model.household.length)opts.push({id:'gene-household',label:'Our household · Joined through marriage',branch:null});
  return opts;
 }
@@ -1215,7 +1253,9 @@ function renderFamilyPicker(model){
  if(!select)return;
  select.innerHTML=choices.map(function(x){return '<option value="'+esc(x.id)+'"'+(choice&&choice.id===x.id?' selected':'')+'>'+esc(x.label)+'</option>'}).join('');
  select.disabled=!choices.length;
- var label=choice&&choice.branch?choice.branch.members.length+' relatives · Only this tree is displayed':
+ var label=choice&&choice.branch?choice.branch.type==='extended'&&choice.branch.id==='forest-extended-close'?
+  choice.branch.members.length+' people · How your maternal relatives connect to you':
+  choice.branch.members.length+' relatives · Only this tree is displayed':
   choice?'Your household and descendants':'Start by adding yourself';
  $('activeFamilyHint').textContent=label;
 }
@@ -1296,10 +1336,11 @@ function switchTreeMode(mode){
 
 
 function genealogyChartZones(model,scope){
- var current=currentFamilyChoice(model);
- if(!current)return[];
- if(current.branch)return [{id:current.branch.id,type:current.branch.type,
-  title:current.branch.title,subtitle:current.branch.subtitle,members:current.branch.members,anchor:current.branch.anchor}];
+ var choice=currentFamilyChoice(model);
+ if(!choice)return[];
+ if(choice.branch)return [{id:choice.branch.id,type:choice.branch.type,
+  title:choice.branch.title,subtitle:choice.branch.subtitle,
+  members:choice.branch.members,anchor:choice.branch.anchor}];
  return [{id:'gene-household',type:'household',title:'Our family',
   subtitle:'OUR SHARED FAMILY',members:model.household,anchor:model.me}];
 }
