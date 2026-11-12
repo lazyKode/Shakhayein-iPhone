@@ -535,3 +535,71 @@ try{
  nd.querySelector('#skipSplash').click();
  console.log('✓ Single family switcher, separated paternal/maternal/in-laws and optional age/yearless DOB');
 }finally{narrowDom.window.close()}
+
+
+// Relatives connected through real records must NEVER be called "unlinked".
+// Truly unlinked people get a guided, non-destructive connection workflow.
+const linkFixture=[
+ {id:'dad',name:'Deavinder Sharma',gender:'male',birth:'1959-05-01',parents:[],spouses:['mom']},
+ {id:'mom',name:'Rajni Sharma',gender:'female',birth:'1962-09-25',parents:[],spouses:['dad']},
+ {id:'mamu',name:'Davinder Mehta',gender:'male',birth:'1957-02-02',parents:[],spouses:[],siblingOf:'mom'},
+ {id:'self',name:'Alankar Sharma',gender:'male',birth:'1987-10-31',parents:['dad','mom'],spouses:['wife']},
+ {id:'wife',name:'Payal Gupta',gender:'female',birth:'1989-08-21',parents:[],spouses:['self']},
+ {id:'orphan',name:'Other Relative',gender:'female',birth:'--04-11',parents:[],spouses:['orphanSpouse']},
+ {id:'orphanSpouse',name:'Other Relative Spouse',gender:'male',birth:'',parents:[],spouses:['orphan']}
+];
+const linkDom=makeWindow(win=>{
+ Object.defineProperty(win,'innerWidth',{configurable:true,value:390});
+ Object.defineProperty(win,'innerHeight',{configurable:true,value:844});
+ win.localStorage.setItem('kinship-family-v1',JSON.stringify(linkFixture));
+ win.localStorage.setItem('shakhayein-self-id','self');
+ win.HTMLElement.prototype.scrollTo=function(args){this.scrollLeft=args?.left||0};
+});
+const ld=linkDom.window.document,LE=linkDom.window.Event;
+const chooseLinkOption=(fragment)=>{
+ const opt=Array.from(ld.querySelector('#activeFamilySelect').options).find(o=>o.value.includes(fragment));
+ assert(opt,'Missing family option '+fragment);
+ ld.querySelector('#activeFamilySelect').value=opt.value;
+ ld.querySelector('#activeFamilySelect').dispatchEvent(new LE('change',{bubbles:true}));
+};
+try {
+ const labels=Array.from(ld.querySelector('#activeFamilySelect').options).map(o=>o.textContent);
+ assert(labels.some(label=>label.includes("Mother's brother")&&label.includes('Davinder Mehta')),'Actual maternal uncle is named correctly');
+ assert(labels.some(label=>label.includes('Extended Family')),'Connected family bridge is available');
+ assert.equal(labels.filter(label=>label.includes('Unlinked relatives')).length,1,'Only truly disconnected people appear under Unlinked');
+ chooseLinkOption('maternal-uncle-');
+ const mamuCards=Array.from(ld.querySelectorAll('#overviewViewport .forestPerson')).map(n=>n.dataset.open);
+ assert.deepEqual(new Set(mamuCards),new Set(['dad','mom','mamu','self','wife']),'Maternal-uncle view shows father, mother, uncle, son and wife');
+ assert(!mamuCards.includes('orphan'),'Unlinked stranger never appears in a real family tree');
+ chooseLinkOption('forest-unlinked-all');
+ assert.equal(ld.querySelectorAll('.forestTree').length,0,'Unlinked records are not rendered as a misleading ancestry chart');
+ assert.equal(ld.querySelectorAll('.unlinkedRecord').length,2,'Related unlinked records remain visible together');
+ assert(ld.querySelector('.unlinkedGuide').textContent.includes('not connected'),'Explain missing relationship accurately');
+ assert(ld.querySelector('[data-link-existing="orphan"]'),'Each unlinked record can be connected');
+ ld.querySelector('#modeChart').click();
+ assert.equal(ld.querySelectorAll('.treeNode.genePerson').length,2,'Unlinked chart shows ONLY disconnected records');
+ assert(!ld.querySelector('.treeNode.genePerson[data-open="self"]'),'Do not invent a line to the main family');
+ assert(ld.querySelector('.chartUnlinkedGuide'),'Chart explains why no ancestor connector exists');
+ ld.querySelector('#modeOverview').click();
+ ld.querySelector('[data-link-existing="orphan"]').click();
+ assert(ld.querySelector('#existingLinkAnchor'),'Connect wizard lists known family members');
+ ld.querySelector('#existingLinkAnchor').value='mom';
+ ld.querySelector('#existingLinkRelation').value='sister';
+ ld.querySelector('#existingLinkSave').click();
+ const saved=JSON.parse(linkDom.window.localStorage.getItem('kinship-family-v1'));
+ assert.equal(saved.find(p=>p.id==='orphan').siblingOf,'mom','Relationship saved as a sibling of the mother');
+ assert.deepEqual(saved.find(p=>p.id==='orphan').parents,[],'Existing parent records are not overwritten');
+ assert.equal(saved.find(p=>p.id==='orphan').birth,'--04-11','Birthdays stay intact');
+ assert(!Array.from(ld.querySelector('#activeFamilySelect').options).some(o=>o.value==='forest-unlinked-all'),
+  'Unlinked category disappears once all records gain a real connection');
+ const updatedChoice=Array.from(ld.querySelector('#activeFamilySelect').options).find(o=>o.value.includes('forest-maternal-'));
+ assert(updatedChoice,'Maternal family choice still present');
+ ld.querySelector('#activeFamilySelect').value=updatedChoice.value;
+ ld.querySelector('#activeFamilySelect').dispatchEvent(new LE('change',{bubbles:true}));
+ assert(ld.querySelector('.forestPerson[data-open="orphan"]'),'Previously unlinked member moves to maternal branch automatically');
+ assert(ld.querySelector('.forestPerson[data-open="orphanSpouse"]'),'Their spouse stays linked beside them');
+ assert.equal(errors.length,0,'Unlinked connection creates no JavaScript error: '+errors.join(' ; '));
+ ld.querySelector('#closeModal').click();
+ ld.querySelector('#skipSplash').click();
+ console.log('✓ Unlinked chart: real maternal relatives classified correctly, missing links explicit, non-destructive wizard reconnects household');
+}finally { linkDom.window.close() }
