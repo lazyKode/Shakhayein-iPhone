@@ -861,3 +861,106 @@ try{
  bd.querySelector('#skipSplash').click();
  console.log('✓ 25-member family defaults to couple-focused reading; adjacent group and descendant navigation; full tree stays optional');
 }finally{bigDom.window.close()}
+
+
+// Family printable PDF + AirPrint payload and retroactive sibling-parent inference.
+// The report is generated from *full saved data*, never the clipped viewport.
+const printingMessages=[];
+const printMembers=[
+ {id:'mulakh',name:'Mulakh Raj Sharma',gender:'male',birth:'1930-04-11',parents:[],spouses:[]},
+ {id:'deav',name:'Deavinder Sharma',gender:'male',birth:'1955-11-09',parents:['mulakh'],spouses:['rajni']},
+ {id:'rajni',name:'Rajni Sharma',gender:'female',birth:'1957-09-25',parents:[],spouses:['deav']},
+ {id:'satish',name:'Satish Sharma',gender:'male',birth:'1952-02-01',parents:[],spouses:[],siblingOf:'deav'},
+ {id:'prem',name:'Prem Sharma',gender:'male',birth:'1959-09-10',parents:[],spouses:[],siblingOf:'deav'},
+ {id:'shiv',name:'Shiv Sharma',gender:'male',birth:'1961-10-09',parents:[],spouses:[],siblingOf:'satish'},
+ {id:'alankar',name:'Alankar Sharma',gender:'male',birth:'1987-10-31',parents:['deav','rajni'],spouses:['payal']},
+ {id:'payal',name:'Payal Gupta',gender:'female',birth:'--08-21',parents:[],spouses:['alankar']}
+];
+for(let i=1;i<=6;i++)printMembers.push({id:'kid'+i,name:'Child '+i,
+ gender:i%2?'male':'female',birth:i===1?'--12-03':'199'+i+'-07-21',
+ parents:['alankar','payal'],spouses:[]});
+const printDom=makeWindow(win=>{
+ win.localStorage.setItem('kinship-family-v1',JSON.stringify(printMembers));
+ win.localStorage.setItem('shakhayein-self-id','alankar');
+ win.webkit={messageHandlers:{shakhayein:{postMessage:m=>printingMessages.push(m)}}};
+});
+const prd=printDom.window.document,PE=printDom.window.Event;
+const printSaved=()=>JSON.parse(printDom.window.localStorage.getItem('kinship-family-v1'));
+try{
+ const migrated=printSaved();
+ ['satish','prem','shiv'].forEach(id=>{
+  assert(migrated.find(p=>p.id===id).parents.includes('mulakh'),
+   'Mulakh parent relationship propagates across brother-of links, including chained brothers: '+id);
+ });
+ assert(migrated.find(p=>p.id==='alankar').parents.includes('deav'),
+  'No parent relationship was overwritten');
+ const indexSel=prd.querySelector('#activeFamilySelect');
+ const originOpt=[...indexSel.options].find(o=>o.value.includes('forest-origin-'));
+ assert(originOpt,'Selected father side remains available');
+ indexSel.value=originOpt.value;indexSel.dispatchEvent(new PE('change',{bubbles:true}));
+ prd.querySelector('#modeChart').click();
+ const chart=prd.querySelector('#treeWorld');
+ ['deav','satish','prem','shiv'].forEach(id=>{
+  assert(chart.querySelector('.treeNode.genePerson[data-open="'+id+'"]'),
+    'All brothers are visible in the same father-side chart: '+id);
+  assert(chart.querySelector('.geneChildDrop[data-child="'+id+'"]'),
+    'Each brother has a connector down from Mulakh: '+id);
+ });
+ assert(prd.querySelector('#menuPrintTree'),'Print option in main menu');
+ assert(prd.querySelector('#menuSaveTreePDF'),'PDF save option in main menu');
+ prd.querySelector('#menuPrintTree').click();
+ assert(prd.querySelector('#treeExportScope'),'Print dialog has selected/all scope');
+ assert(prd.querySelector('#treeExportScope').value==='current');
+ prd.querySelector('#createTreeExport').click();
+ assert.equal(printingMessages.filter(x=>x.kind==='treeExport').length,1,
+   'Print opens native iOS export bridge once');
+ let request=printingMessages.find(x=>x.kind==='treeExport');
+ assert.equal(request.destination,'print');
+ assert.equal(request.document.scope,'current');
+ assert.equal(request.document.sections.length,1,'Selected family export includes exactly one branch');
+ assert(request.document.sections[0].groups.length>=2,'Selected export includes generations of couples and descendants');
+ let ancestor=request.document.sections[0].groups.find(g=>
+  g.parents.some(p=>p.id==='mulakh'));
+ assert(ancestor,'Mulakh family receives a printable parental group');
+ ['deav','satish','prem','shiv'].forEach(id=>
+  assert(ancestor.children.some(ch=>ch.id===id),'Printed family includes child '+id));
+ const docPerson=request.document.sections[0].groups.flatMap(g=>g.children.concat(g.parents)).find(p=>p.id==='payal');
+ assert(docPerson&&docPerson.birth.includes('year unknown'),'Yearless birthdays are preserved in PDFs');
+ prd.querySelector('#menuSaveTreePDF').click();
+ assert(prd.querySelector('#treeExportScope'),'PDF save opens scope selection');
+ prd.querySelector('#treeExportScope').value='all';
+ prd.querySelector('#createTreeExport').click();
+ const reports=printingMessages.filter(x=>x.kind==='treeExport');
+ assert.equal(reports.length,2);
+ assert.equal(reports[1].destination,'share','Save as PDF opens iPhone Save to Files share sheet');
+ assert.equal(reports[1].document.scope,'all','All family branches option prints the entire register');
+ assert(reports[1].document.sections.length>=2,'All-family export includes multiple ancestral branches');
+ const last=reports[1].document.sections.flatMap(x=>x.groups).find(g=>
+  g.parents.some(p=>p.id==='alankar')&&g.parents.some(p=>p.id==='payal'));
+ assert(last&&last.children.length===6,'Family with six children is exported without clipping');
+ assert(require('node:fs').readFileSync('ios/Shakhayein/ShakhayeinApp.swift','utf8').includes('UIGraphicsPDFRenderer'),
+  'iPhone contains native vector PDF renderer');
+ assert(require('node:fs').readFileSync('ios/Shakhayein/ShakhayeinApp.swift','utf8').includes('UIPrintInteractionController'),
+  'iPhone contains native AirPrint interface');
+ prd.querySelector('#skipSplash').click();
+ console.log('✓ Export both current and all family branches to iPhone vector PDF; print captures all children and shared grandfather');
+}finally {printDom.window.close()}
+
+// Conflicting known fathers must NOT be overwritten by inferred sibling parents.
+const halfMembers=[
+ {id:'a',name:'A',gender:'male',parents:['fatherA'],spouses:[],siblingOf:'b'},
+ {id:'b',name:'B',gender:'male',parents:['fatherB'],spouses:[],siblingOf:''},
+ {id:'c',name:'C',gender:'male',parents:[],spouses:[],siblingOf:'b'},
+ {id:'fatherA',name:'Father A',gender:'male',parents:[],spouses:[]},
+ {id:'fatherB',name:'Father B',gender:'male',parents:[],spouses:[]}
+];
+const halfDom=makeWindow(win=>{
+ win.localStorage.setItem('kinship-family-v1',JSON.stringify(halfMembers));
+ win.localStorage.setItem('shakhayein-self-id','b');
+});
+const afterHalf=JSON.parse(halfDom.window.localStorage.getItem('kinship-family-v1'));
+assert.deepEqual(afterHalf.find(p=>p.id==='a').parents,['fatherA'],'Known different father preserved');
+assert.deepEqual(afterHalf.find(p=>p.id==='b').parents,['fatherB'],'Other known father preserved');
+assert.deepEqual(afterHalf.find(p=>p.id==='c').parents,[],'Conflicting sibling fathers do not infer a false parent');
+halfDom.window.close();
+console.log('✓ Explicit sibling parent propagation respects conflicting half-sibling records');
