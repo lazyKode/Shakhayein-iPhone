@@ -603,3 +603,69 @@ try {
  ld.querySelector('#skipSplash').click();
  console.log('✓ Unlinked chart: real maternal relatives classified correctly, missing links explicit, non-destructive wizard reconnects household');
 }finally { linkDom.window.close() }
+
+
+// Regression: both known parents must feed the same junction and sibling bus.
+// An older record saved with one parent and a sole recorded spouse uses a
+// visually marked possible co-parent without silently changing its data.
+const coupleFixture=[
+ {id:'deavinder',name:'Deavinder Sharma',parents:[],spouses:['rajni'],gender:'male',birth:''},
+ {id:'rajni',name:'Rajni Sharma',parents:[],spouses:['deavinder'],gender:'female',birth:''},
+ {id:'rajesh',name:'Rajesh Gupta',parents:[],spouses:['savita'],gender:'male',birth:''},
+ {id:'savita',name:'Savita Gupta',parents:[],spouses:['rajesh'],gender:'female',birth:''},
+ {id:'payal',name:'Payal Gupta',parents:['rajesh','savita'],spouses:['self'],gender:'female',birth:'1989-08-21'},
+ {id:'ayush',name:'Ayush Gupta',parents:['rajesh'],spouses:[],gender:'male',birth:'1993-05-26'},
+ {id:'self',name:'Alankar Sharma',parents:['deavinder','rajni'],spouses:['payal'],gender:'male',birth:'1987-10-31'}
+];
+const coupleDom=makeWindow(win=>{
+ Object.defineProperty(win,'innerWidth',{configurable:true,value:390});
+ Object.defineProperty(win,'innerHeight',{configurable:true,value:844});
+ win.localStorage.setItem('kinship-family-v1',JSON.stringify(coupleFixture));
+ win.localStorage.setItem('shakhayein-self-id','self');
+ win.HTMLElement.prototype.scrollTo=function(args){this.scrollLeft=args?.left||0};
+});
+const cd=coupleDom.window.document;
+try{
+ const picker=cd.querySelector('#activeFamilySelect');
+ const option=Array.from(picker.options).find(opt=>opt.value.includes('forest-inlaws-'));
+ assert(option,'Partner ancestry selector exists');
+ picker.value=option.value;
+ picker.dispatchEvent(new coupleDom.window.Event('change',{bubbles:true}));
+ const forest=cd.querySelector('.forestTree.forest-inlaws');
+ assert(forest,'Partner family renders in Family view');
+ const coupleSelector='[data-parent-couple="rajesh,savita"]';
+ assert(forest.querySelector('.forestCoupleUnit'+coupleSelector),'Rajesh and Savita share one visible parent unit');
+ assert.equal(forest.querySelectorAll('.forestParentLink.parentLeg[data-parents="rajesh,savita"]').length,2,
+    'Both parent cards feed shared junction in Family view');
+ assert(forest.querySelector('.forestJunction[data-family-junction="rajesh,savita"]'),'One visible joint parent node');
+ assert.equal(forest.querySelectorAll('.forestParentLink.siblingBus[data-parents="rajesh,savita"]').length,1,
+    'One sibling bus, not duplicate parent branches');
+ assert(forest.querySelector('.forestChildDrop[data-child="payal"][data-parents="rajesh,savita"]'),
+    'Payal is attached to both Rajesh and Savita');
+ assert(forest.querySelector('.forestChildDrop[data-child="ayush"][data-parents="rajesh,savita"]'),
+    'Ayush is attached to the same parent couple');
+ const payalPos=forest.querySelector('.forestPosition:has(.forestPerson[data-open="payal"])');
+ const ayushPos=forest.querySelector('.forestPosition:has(.forestPerson[data-open="ayush"])');
+ assert.equal(parseFloat(payalPos.style.top),parseFloat(ayushPos.style.top),'Siblings remain in the same generation');
+ assert(forest.querySelector('.forestCoupleUnit.potential'),'Older single-parent data is visually marked as needing co-parent confirmation');
+ assert.deepEqual(JSON.parse(coupleDom.window.localStorage.getItem('kinship-family-v1')).find(p=>p.id==='ayush').parents,
+    ['rajesh'],'Visual suggestion does not silently overwrite recorded parent data');
+ cd.querySelector('#modeChart').click();
+ const chart=cd.querySelector('#treeWorld');
+ assert(chart.querySelector('.geneCoupleUnit'+coupleSelector),'Chart mode also groups both parents in one unit');
+ assert.equal(chart.querySelectorAll('.geneParentLink.parentLeg[data-parents="rajesh,savita"]').length,2,
+    'Rajesh AND Savita both feed the shared parent junction');
+ assert(chart.querySelector('.geneJunction[data-family-junction="rajesh,savita"]'),'Chart junction is visually drawn');
+ assert.equal(chart.querySelectorAll('.geneParentLink.siblingBus[data-parents="rajesh,savita"]').length,1);
+ assert(chart.querySelector('.geneChildDrop[data-child="payal"][data-parents="rajesh,savita"]'));
+ assert(chart.querySelector('.geneChildDrop[data-child="ayush"][data-parents="rajesh,savita"]'));
+ assert(!chart.querySelector('.geneChildDrop[data-child="ayush"][data-parents="rajesh"]'),
+    'Ayush must not look as if only Rajesh connects to him');
+ const parents=[...chart.querySelectorAll('.treeNode.genePerson')].filter(el=>['rajesh','savita'].includes(el.dataset.open));
+ assert.equal(parents.length,2);
+ assert.equal(parents[0].style.top,parents[1].style.top);
+ const kids=[...chart.querySelectorAll('.treeNode.genePerson')].filter(el=>['payal','ayush'].includes(el.dataset.open));
+ assert.equal(kids[0].style.top,kids[1].style.top);
+ cd.querySelector('#skipSplash').click();
+ console.log('✓ Rajesh and Savita both feed shared parent junction and one sibling bus to Payal and Ayush in both views');
+}finally{coupleDom.window.close()}
