@@ -630,7 +630,55 @@ try{var old=JSON.parse(localStorage.getItem(KEY)||'[]');people=Array.isArray(old
 try{var h=JSON.parse(localStorage.getItem(HISTORY)||'[]');history=Array.isArray(h)?h:[]}catch(e){}
 if(!selfId&&people.length===1){selfId=people[0].id;localStorage.setItem(SELF,selfId)}
 function byId(id){return people.find(function(p){return p.id===id})}
-function save(){localStorage.setItem(KEY,JSON.stringify(people));render()}
+
+/* Explicit brother/sister records represent a shared sibling cohort. When
+   one sibling's father/mother is recorded, fill that parent for other siblings
+   only if their corresponding parent slot is empty. Never overwrite a
+   different known father/mother (important for half-siblings/stepfamilies). */
+function synchronizeSiblingParents(){
+ var map=new Map(people.map(function(p){return [p.id,p]})),adj={};
+ people.forEach(function(p){adj[p.id]=[]});
+ people.forEach(function(p){
+  if(p.siblingOf&&map.has(p.siblingOf)&&p.id!==p.siblingOf){
+   adj[p.id].push(p.siblingOf);adj[p.siblingOf].push(p.id);
+  }
+ });
+ var visited=new Set(),changed=0;
+ people.forEach(function(root){
+  if(visited.has(root.id)||!adj[root.id]?.length)return;
+  var queue=[root.id],cohort=[];
+  for(var i=0;i<queue.length&&i<people.length;i++){
+   var id=queue[i];
+   if(visited.has(id))continue;
+   visited.add(id);
+   var member=map.get(id);if(member)cohort.push(member);
+   (adj[id]||[]).forEach(function(other){if(!visited.has(other))queue.push(other)});
+  }
+  if(cohort.length<2)return;
+  ['male','female'].forEach(function(role){
+   var candidates=new Set();
+   cohort.forEach(function(child){
+    child.parents.forEach(function(pid){
+     var parent=map.get(pid);
+     if(parent&&parent.gender===role)candidates.add(pid);
+    });
+   });
+   // Conflicting known parents mean the sibling group may contain half-siblings:
+   // do not infer anything for this role.
+   if(candidates.size!==1)return;
+   var pid=Array.from(candidates)[0],parent=map.get(pid);
+   cohort.forEach(function(child){
+    if(child.parents.includes(pid)||child.parents.length>=2)return;
+    if(child.parents.some(function(id){var existing=map.get(id);return existing&&existing.gender===role}))return;
+    if(!canParent(parent,child))return;
+    child.parents.push(pid);changed++;
+   });
+  });
+ });
+ return changed;
+}
+
+function save(){synchronizeSiblingParents();localStorage.setItem(KEY,JSON.stringify(people));render()}
 function saveHistory(){localStorage.setItem(HISTORY,JSON.stringify(history));render()}
 function linkPartners(a,b){if(!a||!b||a.id===b.id)return;if(!a.spouses.includes(b.id))a.spouses.push(b.id);if(!b.spouses.includes(a.id))b.spouses.push(a.id)}
 function isAncestor(ancestorId,personId,visited){
@@ -657,9 +705,9 @@ function connect(p,relation,target){
       target.parents.push(p.id);
    }
    var siblings=people.filter(function(q){return q.id!==target.id && (q.siblingOf===target.id || target.siblingOf===q.id || (q.parents.length&&q.parents.some(function(id){return target.parents.includes(id)})))});
-   siblings.forEach(function(s){
-     if(!s.parents.includes(p.id)&&s.parents.length<2&&canParent(p,s))s.parents.push(p.id);
-   });
+   // Existing sibling chains are synchronized by save(), after the new
+   // parent has been inserted into the shared people collection.
+   // Do not copy a father or mother into half-siblings with conflicting records.
    return true;
  }
  if(relation==='brother'||relation==='sister'){
@@ -2543,6 +2591,7 @@ $('closeBirthdays').onclick=function(){$('birthdayWrap').classList.remove('open'
 $('showBirthdays').onclick=function(){$('birthdayWrap').classList.remove('open');nav('birthdays')};
 $('birthdayWrap').onclick=function(e){if(e.target===this)this.classList.remove('open')};
 
+if(synchronizeSiblingParents())localStorage.setItem(KEY,JSON.stringify(people));
 render();
 if(treeMode==='chart')setTimeout(centerTree,70);
 playSplash();
