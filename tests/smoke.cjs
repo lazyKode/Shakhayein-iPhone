@@ -163,6 +163,12 @@ click('#closeModal');
 const partner=positions('New Partner');
 assert.equal(partner.y,positions('Father Example').y,'Spouse must share generation');
 assert.equal(Math.abs(partner.x-positions('Father Example').x),208,'Spouses must occupy adjacent cards in the same generation');
+const testPair=[member('Father Example').id,member('New Partner').id].sort().join(',');
+assert(d.querySelector('.geneCoupleUnit.spouseUnit[data-couple="'+testPair+'"]'),
+ 'A new spouse immediately creates ONE surrounding couple rectangle even before any additional children');
+assert(!d.querySelector('.geneCoupleUnit.spouseUnit[data-couple="'+testPair+'"]')?.classList.contains('potential'),
+ 'A recorded marriage is confirmed even before adding children');
+
 
 openMember('Father Example');
 click('[data-children]');
@@ -723,6 +729,19 @@ try{
   'Focus contains only the two parents, their children, and direct child spouse');
  assert(!shown.includes('uncle1'),'Other uncle families are not cluttering the focused view');
  assert(bd.querySelector('[data-parent-couple="deav,rajni"]'),'Focus shows one prominent two-parent box');
+ assert(bd.querySelector('.geneCoupleUnit.spouseUnit[data-couple="deav,rajni"]'),
+  'Father Deavinder and mother Rajni are one married couple unit');
+ assert(bd.querySelector('.geneCoupleUnit.spouseUnit[data-couple="alankar,payal"]'),
+  'Married son Alankar and Payal are one separate couple unit on children row');
+ const pairNode=bd.querySelector('.geneCoupleUnit.spouseUnit[data-couple="alankar,payal"]');
+ const spouseA=bd.querySelector('.treeNode[data-open="alankar"]'),spouseB=bd.querySelector('.treeNode[data-open="payal"]');
+ assert(spouseA&&spouseB&&spouseA.style.top===spouseB.style.top,
+  'Alankar and spouse occupy the same row');
+ assert(parseFloat(pairNode.style.left)<parseFloat(spouseA.style.left)&&
+        parseFloat(pairNode.style.left)<parseFloat(spouseB.style.left),
+  'Couple rectangle contains both names rather than one individual');
+ assert(bd.querySelectorAll('.geneCoupleUnit.spouseUnit').length>=2,
+  'Parents AND married children are enclosed, regardless of whether they have children');
  assert.equal(bd.querySelectorAll('.geneParentLink.parentLeg[data-parents="deav,rajni"]').length,2,
   'Both parents share one junction');
  assert(bd.querySelectorAll('.geneParentLink.siblingBus[data-parents="deav,rajni"]').length===1,
@@ -748,12 +767,47 @@ try{
  assert(bd.querySelector('#chartExploreBar').classList.contains('entire'),'Entire tree is visibly selected as secondary mode');
  assert(bd.querySelectorAll('#treeWorld .treeNode.genePerson').length>19,
   'Full tree remains available by explicit request');
+ assert(bd.querySelector('.geneCoupleUnit.spouseUnit[data-couple="deav,rajni"]'),
+  'Full tree boxes married parents');
+ assert(bd.querySelector('.geneCoupleUnit.spouseUnit[data-couple="alankar,payal"]'),
+  'Full tree also boxes married descendants');
+ assert(bd.querySelector('.geneCoupleUnit.spouseUnit[data-couple="aunt1,uncle1"]'),
+  'Every uncle and aunt couple gets its own rectangle');
  assert(bd.querySelector('#chartEntireMode').getAttribute('aria-pressed')==='true');
  bd.querySelector('#chartFocusMode').click();
  assert.equal(bd.querySelector('#chartFocusMode').getAttribute('aria-pressed'),'true');
  assert(bd.querySelectorAll('#treeWorld .treeNode.genePerson').length<8,'Focus restores a readable limited number of cards');
  assert.equal(bigDom.window.localStorage.getItem('shakhayein-chart-layout'),'focus',
   'Manually selected Focus mode is remembered');
+ // The rectangle must appear immediately when a spouse is added to a child
+ // who has no children of their own.
+ const picker=bd.querySelector('#chartFamilyGroup');
+ picker.value=groupChoice.value;
+ picker.dispatchEvent(new BE('change',{bubbles:true}));
+ const shobhitCard=bd.querySelector('#treeWorld .treeNode[data-open="shobhit"]');
+ assert(shobhitCard,'Brother card is present beneath parents');
+ shobhitCard.click();
+ const spouseControl=bd.querySelector('[data-relative="spouse"]');
+ assert(spouseControl,'Can add spouse from brother profile');
+ spouseControl.click();
+ const spouseForm=bd.querySelector('#memberForm');
+ spouseForm.querySelector('[name=name]').value='Shobhit Partner';
+ spouseForm.dispatchEvent(new BE('submit',{bubbles:true,cancelable:true}));
+ const recent=JSON.parse(bigDom.window.localStorage.getItem('kinship-family-v1'));
+ const newSpouse=recent.find(p=>p.name==='Shobhit Partner');
+ assert(newSpouse,'New spouse saved into the correct family');
+ const shobhitRecord=recent.find(p=>p.id==='shobhit');
+ assert(shobhitRecord.spouses.includes(newSpouse.id),'Married record stores spouse in relationship data');
+ assert(!recent.some(p=>p.parents.includes(newSpouse.id)),'Spouse has no children yet');
+ const newPair=['shobhit',newSpouse.id].sort().join(',');
+ assert(bd.querySelector('.geneCoupleUnit.spouseUnit[data-couple="'+newPair+'"]'),
+  'Adding spouse immediately groups Shobhit and partner in one rectangle');
+ bd.querySelector('#closeModal').click();
+ bd.querySelector('#modeOverview').click();
+ assert(bd.querySelector('.forestCoupleUnit.spouseUnit[data-couple="'+newPair+'"]'),
+  'Family overview also automatically groups newly married partners');
+ bd.querySelector('#modeChart').click();
+
  bd.querySelector('#skipSplash').click();
  console.log('✓ 25-member family defaults to couple-focused reading; adjacent group and descendant navigation; full tree stays optional');
 }finally{bigDom.window.close()}
