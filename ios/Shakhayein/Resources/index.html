@@ -1322,29 +1322,119 @@ function forestPersonCard(p,mode){
   '<span class="forestPersonPhoto">'+esc(initials)+'</span><span class="forestPersonInfo"><strong>'+esc(name)+'</strong>'+
   '<small>'+esc(role)+'</small><span>'+esc(birth)+'</span>'+(Number(p.birthOrder)>0?'<span class="forestRank">Sibling #'+esc(p.birthOrder)+'</span>':'')+'<em>'+(deceased?'🕊 Soul departed':'● Living')+'</em></span></button>';
 }
-function makeBranchGeometry(members,gen,ref,opts){
- var levels=Object.keys(gen).length?Math.max.apply(null,members.map(function(p){return gen[p.id]}).concat([0])):0;
- var min=Math.min.apply(null,members.map(function(p){return gen[p.id]}).concat([0]));
- var anchorLevel=ref?gen[ref.id]:null;
- var max=levels; // The descendant link lives in the footer, not an empty extra generation.
- var rows={},widest=1;
+
+/* Genealogical subtree layout (shared by the overview and full chart).
+   Group spouse/co-parent cards into indivisible horizontal units, assign each
+   descendant to its recorded parent unit, then reserve a separate subtree
+   interval for that family's children and grandchildren. This avoids the old
+   flat generation rows which sent a relative's child under a different uncle. */
+function layoutKinshipSubtrees(members,gen,opts){
+ var cardW=opts.cardWidth||180,cardGap=opts.cardGap||28,
+     rowGap=opts.rowGap||229,top=opts.top||184,minWidth=opts.minWidth||350,
+     rootGap=opts.rootGap||36,childGap=opts.childGap||24;
+ if(!members.length)return {coords:{},rows:{},units:[],width:minWidth,height:top+rowGap,
+   min:0,max:0};
+ var min=Math.min.apply(null,members.map(function(p){return gen[p.id]||0})),
+     max=Math.max.apply(null,members.map(function(p){return gen[p.id]||0})),
+     rows={},units=[],unitFor={},original={};
+ members.forEach(function(p,i){original[p.id]=i});
  for(var lev=min;lev<=max;lev++){
-  rows[lev]=forestRowMembers(members,gen,lev,ref);
-  widest=Math.max(widest,rows[lev].length);
+  var row=forestRowMembers(members,gen,lev,opts.reference);
+  rows[lev]=row;
+  var used=new Set();
+  row.forEach(function(p,index){
+   if(used.has(p.id))return;
+   var pair=(p.spouses||[]).map(byId).find(function(q){
+    return q&&!used.has(q.id)&&row.some(function(z){return z.id===q.id})
+  });
+  if(!pair)pair=row.find(function(q){
+   return q.id!==p.id&&!used.has(q.id)&&areCoParents(p,q)
+  });
+  var peopleUnit=pair?[p,pair]:[p];
+  peopleUnit.forEach(function(q){used.add(q.id)});
+  var unit={ids:peopleUnit.map(function(q){return q.id}),people:peopleUnit,
+   primary:p,level:lev,order:index,children:[],parent:null,
+   ownWidth:peopleUnit.length*cardW+(peopleUnit.length-1)*cardGap,
+   width:0,left:0,center:0};
+  unit.ownWidth=Math.max(cardW,unit.ownWidth);
+  unit.width=unit.ownWidth;
+  units.push(unit);
+  peopleUnit.forEach(function(q){unitFor[q.id]=unit});
+  });
  }
- var cw=opts?.cardWidth||150,gap=opts?.gap||10,
-     boardWidth=Math.max(opts?.minWidth||345,widest*(cw+gap)+30),
-     top=opts?.top||82,rowH=opts?.rowH||174,
-     maxDisplay=Math.max(0,max-min),height=top+(maxDisplay+1)*rowH+30;
- var coords={};
- Object.keys(rows).forEach(function(key){
-  var lev=Number(key),row=rows[lev],rowWidth=row.length*cw+Math.max(0,row.length-1)*gap,
-      x0=(boardWidth-rowWidth)/2,y=top+(lev-min)*rowH;
-  row.forEach(function(p,i){coords[p.id]={x:x0+i*(cw+gap),y:y,p:p,level:lev}});
+ // A child's parent relationship, not insertion order, owns its position.
+ // Where both spouses have ancestors in this selected chart, choose the parent
+ // unit with the strongest direct evidence from the first listed spouse.
+ units.forEach(function(unit){
+  var candidates=[];
+  unit.people.forEach(function(person,position){
+   (person.parents||[]).forEach(function(pid){
+    var parent=unitFor[pid];
+    if(!parent||parent===unit||parent.level>=unit.level)return;
+    var hit=candidates.find(function(c){return c.unit===parent});
+    if(!hit){hit={unit:parent,score:0};candidates.push(hit)}
+    hit.score+=position===0?4:1;
+   });
+  });
+  candidates.sort(function(a,b){return b.score-a.score||b.unit.level-a.unit.level||
+    a.unit.order-b.unit.order});
+  if(candidates.length){
+   var parent=candidates[0].unit;
+   unit.parent=parent;parent.children.push(unit);
+  }
  });
- return {coords:coords,rows:rows,min:min,max:max,width:boardWidth,height:height,cw:cw,top:top,rowH:rowH,anchorLevel:anchorLevel};
+ function compareUnits(a,b){
+  var aa=ageOrder(a.primary,b.primary);
+  return aa||a.level-b.level||a.order-b.order||
+    (original[a.primary.id]??9999)-(original[b.primary.id]??9999);
+ }
+ units.forEach(function(u){u.children.sort(compareUnits)});
+ var roots=units.filter(function(u){return !u.parent});
+ roots.sort(function(a,b){return a.level-b.level||compareUnits(a,b)});
+ var widthCache=new Set(),stack=new Set();
+ function subtreeWidth(unit){
+  if(widthCache.has(unit))return unit.width;
+  if(stack.has(unit))return unit.ownWidth; // malformed parent cycles never hang
+  stack.add(unit);
+  var childSpan=0;
+  unit.children.forEach(function(child,i){
+   childSpan+=subtreeWidth(child)+(i?childGap:0);
+  });
+  unit.width=Math.max(unit.ownWidth,childSpan);
+  stack.delete(unit);widthCache.add(unit);return unit.width;
+ }
+ roots.forEach(subtreeWidth);
+ var total=roots.reduce(function(a,unit,i){return a+unit.width+(i?rootGap:0)},0),
+     width=Math.max(minWidth,total+32),cursor=(width-total)/2;
+ function assign(unit,start){
+  unit.left=start;unit.center=start+unit.width/2;
+  var totalChildren=unit.children.reduce(function(a,ch,i){return a+ch.width+(i?childGap:0)},0);
+  var cx=start+(unit.width-totalChildren)/2;
+  unit.children.forEach(function(child){assign(child,cx);cx+=child.width+childGap});
+ }
+ roots.forEach(function(root){assign(root,cursor);cursor+=root.width+rootGap});
+ var coords={};
+ units.forEach(function(unit){
+  var x=unit.center-unit.ownWidth/2;
+  unit.people.forEach(function(p,i){
+   coords[p.id]={x:x+i*(cardW+cardGap),y:top+(unit.level-min)*rowGap,
+    p:p,level:unit.level,party:unit.ids.join('|'),familyCenter:unit.center};
+  });
+ });
+ return {coords:coords,rows:rows,units:units,roots:roots,width:width,
+  height:top+(max-min+1)*rowGap+50,min:min,max:max};
 }
 
+function makeBranchGeometry(members,gen,ref,opts){
+ var geo=layoutKinshipSubtrees(members,gen,{
+  cardWidth:opts?.cardWidth||150,cardGap:opts?.gap||12,
+  rowGap:opts?.rowH||170,top:opts?.top||88,
+  minWidth:opts?.minWidth||360,rootGap:35,childGap:18,reference:ref
+ });
+ return {coords:geo.coords,rows:geo.rows,min:geo.min,max:geo.max,
+  width:geo.width,height:geo.height,cw:opts?.cardWidth||150,
+  top:opts?.top||88,rowH:opts?.rowH||170,anchorLevel:ref?gen[ref.id]:null};
+}
 
 function renderForestBranch(branch,model){
  var geo=makeBranchGeometry(branch.members,model.gen,branch.anchor,{cardWidth:150,gap:12,minWidth:360,top:88,rowH:170}),
@@ -1671,31 +1761,34 @@ function genealogyChartZones(model,scope){
   subtitle:'OUR SHARED FAMILY',members:model.household,anchor:model.me}];
 }
 function computeGenealogyChart(model,scope){
- var gen=model.gen,zones=genealogyChartZones(model,scope).filter(function(z){return z.members.length}),width=142,coords={},laneData=[],gap=29;
- var cardW=180,cardH=128,colGap=28,cell=cardW+colGap,rowGap=229,top=184,lanePad=35;
- var maxLevel=Math.max.apply(null,Object.values(gen).concat([0]));
- var membersVisible=new Set();
- zones.forEach(function(zone){zone.members.forEach(function(p){membersVisible.add(p.id)})});
- // The layout relies entirely on recorded generations and relationships.
+ var gen=model.gen,zones=genealogyChartZones(model,scope).filter(function(z){return z.members.length}),
+     width=142,coords={},laneData=[],gap=30,cardW=180,cardH=128,
+     cardGap=28,rowGap=229,top=184,lanePad=34;
+ var maxLevel=Math.max.apply(null,Object.values(gen).concat([0])),visible=new Set();
  zones.forEach(function(zone){
-  var rows={},widest=1;
-  for(var level=0;level<=maxLevel;level++){
-   rows[level]=forestRowMembers(zone.members,gen,level,zone.anchor||model.me);
-   widest=Math.max(widest,rows[level].length);
-  }
-  var zoneWidth=Math.max(350,widest*cardW+(widest-1)*colGap+lanePad*2);
-  var x0=width;
-  laneData.push({id:zone.id,type:zone.type,title:zone.title,subtitle:zone.subtitle,x:x0,width:zoneWidth,count:zone.members.length});
-  Object.keys(rows).forEach(function(levelKey){
-   var lev=Number(levelKey),row=rows[lev],rowWidth=row.length?row.length*cardW+(row.length-1)*colGap:0,off=x0+(zoneWidth-rowWidth)/2;
-   row.forEach(function(p,i){coords[p.id]={x:off+i*cell,y:top+lev*rowGap,p:p,level:lev,zone:zone.type}});
+  zone.members.forEach(function(p){visible.add(p.id)});
+  var layout=layoutKinshipSubtrees(zone.members,gen,{
+   cardWidth:cardW,cardGap:cardGap,rowGap:rowGap,top:top,
+   minWidth:350,rootGap:50,childGap:28,reference:zone.anchor||model.me
+  });
+  var zoneWidth=layout.width+lanePad*2,x0=width;
+  laneData.push({id:zone.id,type:zone.type,title:zone.title,subtitle:zone.subtitle,
+   x:x0,width:zoneWidth,count:zone.members.length});
+  Object.keys(layout.coords).forEach(function(id){
+   var node=layout.coords[id];
+   coords[id]={x:x0+lanePad+node.x,y:top+(node.level)*rowGap,
+    p:node.p,level:node.level,zone:zone.type,
+    familyCenter:x0+lanePad+node.familyCenter};
   });
   width+=zoneWidth+gap;
  });
  width=Math.max(440,width+15);
  var height=top+(maxLevel+1)*rowGap+70;
- return {zones:laneData,coords:coords,width:width,height:height,levels:maxLevel+1,gen:gen,cardW:cardW,cardH:cardH,rowGap:rowGap,top:top,visible:membersVisible};
+ return {zones:laneData,coords:coords,width:width,height:height,
+  levels:maxLevel+1,gen:gen,cardW:cardW,cardH:cardH,rowGap:rowGap,
+  top:top,visible:visible};
 }
+
 function chartMemberMarkup(p,x,y,zone){
  var birth=birthdayInfo(p);
  var summary=birth?'🎂 '+birth.date.toLocaleDateString(undefined,{month:'short',day:'numeric'}):p.birth?writtenDate(p.birth):knownBirthYear(p)!==null?'Birth year '+knownBirthYear(p):'Birthday unknown';
