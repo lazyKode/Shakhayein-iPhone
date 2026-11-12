@@ -364,6 +364,12 @@ body.no-effects .forestPerson{animation:none}
 #tree .forestIntro h2{font-size:27px}
 #tree .forestHousehold{margin:0 14px 16px;width:max-content}
 @media(max-width:430px){#tree .familyBranchPicker{grid-template-columns:59px minmax(0,1fr);gap:2px 7px;padding:5px 10px 3px}#tree .familyBranchPicker label{font-size:9px}}
+
+/* Mother's brother is a named, individually selectable family lens. */
+.forestTree.forest-maternal-uncle{border-top:5px solid #ac79a0}
+.forestTree.forest-maternal-uncle .forestTreeIcon{background:#f4e7f0}
+.chartLane.chartLane-maternal-uncle{background:linear-gradient(180deg,#f7edf4d0,#ffffff40);border-color:#e5cddd}
+.chartLane-maternal-uncle .chartLaneMark{background:#f2e4ef;color:#985d82}
 </style></head>
 <body>
 <div class="appChrome" id="appChrome">
@@ -1172,8 +1178,8 @@ function renderForestBranch(branch,model){
    paths+='<path class="forestToHousehold" d="M'+x+' '+y+' V'+(geo.height-9)+'" stroke="#93b69b" stroke-dasharray="5 5" fill="none"/>';
   }
  }
- var badge=branch.type==='origin'?'🌿':branch.type==='maternal'?'🌺':branch.type==='inlaws'?'🌸':'🌳',
-     source=branch.type==='origin'?'FATHER’S FAMILY':branch.type==='maternal'?'MOTHER’S FAMILY':branch.type==='inlaws'?'YOUR SPOUSE’S FAMILY':'EXTENDED FAMILY',
+ var badge=branch.type==='origin'?'🌿':branch.type==='maternal'||branch.type==='maternal-uncle'?'🌺':branch.type==='inlaws'?'🌸':'🌳',
+     source=branch.type==='origin'?'FATHER’S FAMILY':branch.type==='maternal'?'MOTHER’S FAMILY':branch.type==='maternal-uncle'?'MOTHER’S BROTHER’S FAMILY':branch.type==='inlaws'?'YOUR SPOUSE’S FAMILY':'EXTENDED FAMILY',
      anchor=branch.anchor&&branch.members.some(function(p){return p.id===branch.anchor.id})?
    '<span>↳ Includes descendants, spouses and children · other family ancestors stay separate</span>':
    branch.anchor?'<button class="forestDescendant" type="button" data-open="'+esc(branch.anchor.id)+'">↳ Continues to '+esc(branch.anchor.name)+'</button>':'';
@@ -1227,11 +1233,60 @@ function closeExtendedFamily(model){
   subtitle:'PARENTS · MATERNAL RELATIVES · YOUR HOUSEHOLD',
   anchor:me,root:mother||me,members:members,ancestralIds:members.map(function(p){return p.id})};
 }
+/* An independently selectable mother's-brother view. Related ancestors and
+   descendants are traced through recorded links; no invented paternity or
+   surname and no automatic import of a spouse's unrelated ancestors. */
+function maternalUncleBranches(model){
+ var me=model.me;
+ if(!me)return[];
+ var parents=me.parents.map(byId).filter(Boolean);
+ var mother=parents.find(function(p){return p.gender==='female'})||
+  (parents.length===2?parents[1]:null);
+ if(!mother)return[];
+ var father=parents.find(function(p){return p.id!==mother.id});
+ var uncles=people.filter(function(p){return p.gender==='male'&&areSiblings(p,mother)});
+ return uncles.map(function(uncle){
+  var visible=new Set([mother.id,uncle.id,me.id]);
+  if(father)visible.add(father.id);
+  model.partners.forEach(function(p){visible.add(p.id)});
+  // If maternal grandparents are recorded they clarify the real sibling link.
+  mother.parents.forEach(function(id){if(byId(id))visible.add(id)});
+  uncle.parents.forEach(function(id){if(byId(id))visible.add(id)});
+  // Include the uncle's descendants, the user's descendants and partners,
+  // but NOT the spouse's parents, aunts or other unrelated bloodlines.
+  var queue=[uncle.id,me.id].concat(model.partners.map(function(p){return p.id}));
+  var visited=new Set();
+  for(var i=0;i<queue.length&&i<4000;i++){
+   var id=queue[i];
+   if(visited.has(id))continue;
+   visited.add(id);
+   people.forEach(function(child){
+    if(!child.parents.includes(id)||visible.has(child.id))return;
+    visible.add(child.id);queue.push(child.id);
+   });
+  }
+  Array.from(visible).forEach(function(id){
+   var p=byId(id);
+   if(!p)return;
+   p.spouses.forEach(function(spouse){if(byId(spouse))visible.add(spouse)});
+  });
+  var members=people.filter(function(p){return visible.has(p.id)});
+  return {id:'forest-maternal-uncle-'+uncle.id,type:'maternal-uncle',
+   title:uncle.name+"'s Family",
+   subtitle:"MOTHER'S BROTHER · CONNECTED RELATIVES",
+   root:uncle,anchor:me,members:members,
+   ancestralIds:[uncle.id].concat(mother.parents.filter(function(id){return !!byId(id)}))};
+ });
+}
+
 function familyChoices(model){
  var opts=model.branches.map(function(branch){
   var label=branch.type==='origin'?"Father's side":branch.type==='maternal'?"Mother's side":
     branch.type==='inlaws'?"Partner's side":"Unlinked relatives";
   return {id:branch.id,label:label+' · '+branch.title,branch:branch};
+ });
+ maternalUncleBranches(model).forEach(function(branch){
+  opts.push({id:branch.id,label:"Mother's brother · "+branch.root.name,branch:branch});
  });
  var extended=closeExtendedFamily(model);
  if(extended)opts.push({id:extended.id,label:'Extended Family · Connected relatives',branch:extended});
@@ -1482,7 +1537,7 @@ function renderTree(){
  section.classList.remove('route-mode');
  var layout=computeGenealogyChart(model,chartScope),lines=genealogyChartConnectors(layout);
  var worldW=layout.width,worldH=layout.height,background='',guides='',cards='',labels='';
- var colorIcon={origin:'🌿',maternal:'🌺',household:'⌂',inlaws:'🌸',extended:'✦'};
+ var colorIcon={origin:'🌿',maternal:'🌺','maternal-uncle':'🌺',household:'⌂',inlaws:'🌸',extended:'✦'};
  layout.zones.forEach(function(z){
   background+='<section class="chartLane chartLane-'+esc(z.type)+'" data-chart-family="'+esc(z.type)+'" style="left:'+z.x+'px;top:20px;width:'+z.width+'px;height:'+(worldH-36)+'px">'+
    '<div class="chartLaneHeader"><span class="chartLaneMark">'+(colorIcon[z.type]||'✦')+'</span><div class="chartLaneText"><strong>'+esc(z.title)+'</strong><span>'+esc(z.subtitle)+'</span></div>'+
