@@ -370,6 +370,26 @@ body.no-effects .forestPerson{animation:none}
 .forestTree.forest-maternal-uncle .forestTreeIcon{background:#f4e7f0}
 .chartLane.chartLane-maternal-uncle{background:linear-gradient(180deg,#f7edf4d0,#ffffff40);border-color:#e5cddd}
 .chartLane-maternal-uncle .chartLaneMark{background:#f2e4ef;color:#985d82}
+
+/* Birthday reminder center */
+.settingsSectionHead{display:flex;align-items:center;gap:13px;margin-bottom:14px}
+.settingsSectionHead h2{margin:0 0 3px}
+.settingsSectionHead p{font-size:12px;margin:0}
+.settingsSectionIcon{width:47px;height:47px;border-radius:14px;display:grid;place-items:center;background:#335e4f;font-size:25px}
+.notificationState{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid #477a66;background:#0b2721;border-radius:14px;margin-bottom:15px}
+.notificationState strong{display:block;font-size:14px;line-height:1.4;color:#f0f3eb}
+.notificationState small{display:block;font-size:12px;line-height:1.5;color:#b3c9bd;margin-top:4px}
+.notificationDot{width:11px;height:11px;flex:0 0 11px;border-radius:50%;background:#d3aa78;margin-top:5px}
+.notificationState[data-state=enabled] .notificationDot{background:#78d9a4;box-shadow:0 0 9px #78d9a466}
+.notificationState[data-state=denied] .notificationDot{background:#eb977f}
+.notificationSummary{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.notificationSummary>span{color:#d0e7d5;font-size:11px;padding:8px 9px;border-radius:10px;background:#20504466;border:1px solid #3c6a53}
+.birthdayIntro{display:flex;gap:12px;justify-content:space-between;align-items:center;background:linear-gradient(115deg,#1b4c3d,#335b3d);border:1px solid #719776;border-radius:16px;padding:16px;margin-bottom:13px}
+.birthdayIntro strong{font-size:15px;display:block;margin:5px 0}
+.birthdayIntro p{font-size:12px;color:#d2e5d5;line-height:1.5;margin:3px 0}
+.birthdayIntroIcon{font-size:27px}
+.birthdayIntro .btn{flex-shrink:0}
+@media(max-width:400px){.birthdayIntro{flex-wrap:wrap}.birthdayIntro .btn{width:100%}}
 </style></head>
 <body>
 <div class="appChrome" id="appChrome">
@@ -406,8 +426,18 @@ body.no-effects .forestPerson{animation:none}
 <div class="treeViewport" id="treeViewport"><div class="treePan" id="treePan"><div class="treeWorld" id="treeWorld"></div></div></div><div class="zoomDock" aria-label="Family tree zoom controls"><button id="zoomDownFloat" aria-label="Zoom out">−</button><button id="zoomFitFloat" aria-label="Fit entire tree">Fit</button><button id="zoomCenterFloat" aria-label="Center on selected person">Me</button><span id="zoomLevel" aria-live="polite">100%</span><button id="zoomUpFloat" aria-label="Zoom in">+</button></div><div id="selectedChip" class="selectedChip" aria-live="polite"></div><div id="relationBanner" class="relationBanner" hidden></div><p class="footerInfo treeFooter">Gold border marks your self profile. Golden connectors show partnerships; green branches show parent-child relationships. Scroll horizontally to see extended generations.</p></section>
 <section id="people" class="view"><div class="intro"><div><div class="eyebrow">Family directory</div><h1>All family members</h1></div><button class="btn primary" id="peopleAdd">+ Add person</button></div><input aria-label="Search family" id="search" class="search" placeholder="Search by name, village, district or gotra"><div class="list" id="peopleList"></div></section>
 <section id="history" class="view"><div class="intro"><div><div class="eyebrow">परिवार बही · Vanshavali</div><h1>Family history register</h1></div><button class="btn primary" id="newHistory">+ Add an entry</button></div><div class="panel historyBook"><h2>Our family Bahi</h2><p class="muted">Inspired by traditional Haridwar family registers. Record origins, ancestral villages, significant journeys, marriages, memories, and the sources of each story. All branches and all family members belong here.</p><div class="notice">This is your private family record, not a copy of an official Haridwar priest's register. Mark uncertain information as unverified and preserve your sources.</div><div id="historyEntries"></div></div></section>
-<section id="birthdays" class="view"><div class="intro"><div><div class="eyebrow">Celebrate together</div><h1>Family birthdays</h1></div><button class="btn" id="exportCalendar">↥ Calendar</button></div><div class="panel"><div id="birthdayList"></div></div></section>
-<section id="settings" class="view"><h1>Settings & preservation</h1><div class="panel"><h2>Reminders</h2><label>Remind me before the birthday<select id="lead"><option value="0">On the day only</option><option value="1">1 day before</option><option value="3">3 days before</option><option value="7">7 days before</option><option value="14">14 days before</option><option value="30">30 days before</option></select></label><div class="actions" style="margin-top:12px"><button class="btn primary" id="enableNotifications">Enable birthday notifications</button><button class="btn" id="calendarSettings">Export recurring calendar reminders</button></div><p class="muted">Native iPhone alerts require notification permission. Calendar entries provide another way to get alerts even when Shakhayein is closed.</p></div><div class="panel" style="margin-top:12px"><h2>Family archive</h2><div class="actions"><button class="btn" id="backupAgain">Export JSON backup</button><button class="btn" id="restoreBtn">Restore backup</button></div><p class="muted">The family register is private and stored on this device. Export a backup regularly, especially before reinstalling the app.</p><input style="display:none" type="file" accept=".json,application/json" id="restoreFile"></div></section>
+<section id="birthdays" class="view"><div class="intro"><div><div class="eyebrow">Celebrate together</div><h1>Family birthdays</h1></div><button class="btn" id="exportCalendar">↥ Calendar</button></div>
+<div class="birthdayIntro"><div><span class="birthdayIntroIcon">🎂</span><strong>Never miss a family birthday</strong><p>Get alerts on your iPhone, even when the app is closed.</p></div><button class="btn primary" id="enableBirthdaysQuick">Enable reminders</button></div>
+<div class="panel"><div id="birthdayList"></div></div></section>
+<section id="settings" class="view"><h1>Settings & preservation</h1>
+<div class="panel"><div class="settingsSectionHead"><span class="settingsSectionIcon">🎂</span><div><h2>Birthday notifications</h2><p class="muted">Private iPhone alerts. No server or subscription.</p></div></div>
+<div class="notificationState" id="notificationState" role="status" aria-live="polite"><span id="notificationStatusDot" class="notificationDot"></span><div><strong id="notificationStatus">Checking iPhone notifications…</strong><small id="notificationStatusDetail">Permission is required before alerts can appear.</small></div></div>
+<label>Remind me before the birthday<select id="lead"><option value="0">On the day only</option><option value="1">1 day before</option><option value="3">3 days before</option><option value="7">7 days before</option><option value="14">14 days before</option><option value="30">30 days before</option></select></label>
+<div class="notificationSummary"><span>🕘 Birthday alerts at <strong>9:00 AM</strong> local time</span><span>🌿 Birthday year optional</span></div>
+<div class="actions" style="margin-top:13px;gap:8px;flex-wrap:wrap"><button class="btn primary" id="enableNotifications">Allow iPhone notifications</button><button class="btn" id="testBirthdayNotification">Send test alert</button><button class="btn" id="refreshBirthdayNotifications">Check reminder status</button></div>
+<p class="muted" id="notificationHelp">Once enabled, Shakhayein schedules local birthday alerts on your iPhone. For very large families, use the calendar export for additional reminders.</p>
+<div class="divider"></div><button class="btn" id="calendarSettings">↥ Export birthdays to iPhone Calendar</button></div>
+<div class="panel" style="margin-top:12px"><h2>Family archive</h2><div class="actions"><button class="btn" id="backupAgain">Export JSON backup</button><button class="btn" id="restoreBtn">Restore backup</button></div><p class="muted">Your family register stays on this device. Export a backup before reinstalling or changing iPhones.</p><input style="display:none" type="file" accept=".json,application/json" id="restoreFile"></div></section>
 </main></div>
 <div id="appSplash" class="splashOverlay" role="status" aria-label="Shakhayein opening animation">
  <div class="splashContent">
@@ -817,7 +847,7 @@ function render(){var g=generations(),bs=birthdays(),number=Math.max.apply(null,
  $('homeBirthdays').innerHTML=bs.length?bs.slice(0,4).map(function(x){return '<div class="birthday"><span><strong>'+esc(x.p.name)+'</strong><div class="muted">'+x.b.date.toLocaleDateString(undefined,{month:'long',day:'numeric'})+(x.b.age!=null?' · Turning '+x.b.age:' · Birth year unknown')+'</div></span><span class="chip">'+(x.b.days===0?'Today!':x.b.days+' days')+'</span></div>'}).join(''):'<div class="empty">Add family birthdays to see reminders here.</div>';
  var q=$('search').value.toLowerCase().trim(),matches=q?matchingMembers(q):people.slice();
  $('peopleList').innerHTML=matches.length?matches.map(card).join(''):'<div class="empty">No people yet. Add your first family member.</div>';
- $('birthdayList').innerHTML=bs.length?bs.map(function(x){return '<div class="birthday"><span><strong>'+esc(x.p.name)+'</strong><div class="muted">'+x.b.date.toLocaleDateString(undefined,{month:'long',day:'numeric'})+' · Turning '+x.b.age+'</div></span><span class="chip">'+(x.b.days===0?'Today!':x.b.days+' days away')+'</span></div>'}).join(''):'<div class="empty">No birthdays recorded.</div>';
+ $('birthdayList').innerHTML=bs.length?bs.map(function(x){return '<div class="birthday"><span><strong>'+esc(x.p.name)+'</strong><div class="muted">'+x.b.date.toLocaleDateString(undefined,{month:'long',day:'numeric'})+(x.b.age!=null?' · Turning '+x.b.age:' · Birth year unknown')+'</div></span><span class="chip">'+(x.b.days===0?'🎉 Today!':x.b.days+' days away')+'</span></div>'}).join(''):'<div class="empty"><div style="font-size:36px">🎂</div><h3>No birthdays saved yet</h3><p>Add a family member\'s birthday. Day and month are enough; the birth year is optional.</p></div>';
  $('historyEntries').innerHTML=history.length?history.slice().sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''))}).map(function(h){return '<div class="historyItem"><div class="muted">'+esc(h.date||'Undated')+'</div><strong>'+esc(h.title)+'</strong><div style="margin-top:6px;white-space:pre-wrap">'+esc(h.story||'')+'</div><div class="footerInfo">Family member: '+esc(byId(h.personId)?.name||'Family-wide')+(h.source?' · Source: '+esc(h.source):'')+'</div><button class="btn slim" data-hist="'+esc(h.id)+'">Edit entry</button></div>'}).join(''):'<div class="empty">Begin your family chronicle: the ancestral village, your oldest known ancestor, migrations, marriages, family stories and memories.</div>';
  renderTree();if(fitMode&&document.querySelector('#tree.view.active'))setTimeout(centerTree,0)
 }
@@ -1813,7 +1843,49 @@ function historyForm(id,personId){var h=history.find(function(x){return x.id===i
 function download(name,content,type){var b=new Blob([content],{type:type||'application/octet-stream'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},5000)}
 function backup(){download('Shakhayein-Family-Archive.json',JSON.stringify({format:'shakhayein-archive-v2',version:2,people:people,history:history,selfId:selfId,selectedId:selectedId,generationLabels:generationLabels,menuAnimations:motionEnabled,treeMode:treeMode,activeFamilyId:activeFamilyId,settings:JSON.parse(localStorage.getItem(SETKEY)||'{}')},null,2),'application/json')}
 function ics(){var lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Shakhayein//Family Birthdays//EN'];people.forEach(function(p){var b=birthdayInfo(p);if(!b)return;var dateStr=b.date.getFullYear()+String(b.date.getMonth()+1).padStart(2,'0')+String(b.date.getDate()).padStart(2,'0');lines.push('BEGIN:VEVENT','UID:'+p.id+'@shakhayein','DTSTART;VALUE=DATE:'+dateStr,'RRULE:FREQ=YEARLY','SUMMARY:'+p.name.replace(/[,;\\\n]/g,' ')+' birthday','BEGIN:VALARM','TRIGGER:-P'+($('lead').value||'7')+'D','ACTION:DISPLAY','DESCRIPTION:Family birthday reminder','END:VALARM','END:VEVENT')});lines.push('END:VCALENDAR');download('Shakhayein-Family-Birthdays.ics',lines.join('\r\n'),'text/calendar')}
-function askNotification(){if(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.shakhayein){window.webkit.messageHandlers.shakhayein.postMessage({kind:'permission'});alert('When iOS asks, allow notifications for Shakhayein.')}else if('Notification'in window){Notification.requestPermission().then(function(p){alert('Notification permission: '+p+'. For reminders when the app is closed, use Calendar export.')})}else alert('For background reminders, export the birthday calendar.')}
+function notificationState(status,count,detail){
+ var statusEl=$('notificationStatus'),sub=$('notificationStatusDetail'),box=$('notificationState');
+ if(!statusEl||!sub||!box)return;
+ var message='';
+ if(status==='enabled'||status==='provisional'){
+  message=status==='enabled'?'iPhone notifications enabled':'Quiet notifications enabled';
+  if(count!=null)message+=' · '+count+' alerts scheduled';
+  box.dataset.state='enabled';
+ }else if(status==='denied'){message='Notifications disabled';box.dataset.state='denied'}
+ else if(status==='not-requested'){message='Notifications not yet enabled';box.dataset.state='pending'}
+ else if(status==='test-scheduled'){message='Test alert requested';box.dataset.state='enabled'}
+ else if(status==='error'){message='Notification error';box.dataset.state='denied'}
+ else if(status==='requesting'){message='Requesting iPhone permission…';box.dataset.state='pending'}
+ else{message='Checking notification status…';box.dataset.state='pending'}
+ statusEl.textContent=message;
+ sub.textContent=detail||(status==='denied'?'Go to iPhone Settings → Notifications → Shakhayein and allow alerts.':
+  status==='enabled'?'Local reminders can appear when the app is closed.':'Tap Allow iPhone notifications to start.');
+}
+window.shakhayeinNativeNotifications=function(info){
+ if(!info||typeof info!=='object')return;
+ notificationState(info.status,info.count,info.detail);
+};
+function askNotification(){
+ notificationState('requesting',null,'On iPhone, approve the notification permission prompt.');
+ if(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.shakhayein){
+  window.webkit.messageHandlers.shakhayein.postMessage({kind:'permission'});
+ }else if('Notification'in window){
+  Notification.requestPermission().then(function(permission){
+   notificationState(permission==='granted'?'enabled':'denied',null,
+    'This browser does not schedule iPhone app notifications. Install the app to receive local alerts.');
+  });
+ }else notificationState('not-requested',null,'Native reminders work in the installed Shakhayein iPhone app.');
+}
+function checkNotificationStatus(){
+ if(window.shakhayeinRequestNotificationStatus)window.shakhayeinRequestNotificationStatus();
+ else notificationState('not-requested',null,'Open the installed Shakhayein iPhone app to see its notification status.');
+}
+function testNotification(){
+ if(window.shakhayeinTestBirthdayAlert){
+  window.shakhayeinTestBirthdayAlert();
+  notificationState('requesting',null,'A test alert will be scheduled if permission is enabled.');
+ }else notificationState('not-requested',null,'Test alerts are available in the installed iPhone app.');
+}
 document.body.addEventListener('click',function(e){var t=e.target.closest('[data-view],[data-nav],[data-open],[data-relation],[data-relative],[data-edit],[data-self],[data-delete],[data-hist],[data-branch-history],[data-children],[data-jump],[data-forest-jump],[data-start-tree],[data-gen],[data-full-tree],[data-rel-view]');if(!t)return;
  if(t.hasAttribute('data-start-tree'))openSetup();else if(t.hasAttribute('data-full-tree'))showFullTree();else if(t.dataset.relView)viewRelationship(t.dataset.relView);else if(t.hasAttribute('data-gen'))editGeneration(t.dataset.gen);else if(t.dataset.forestJump)jumpForestBranch(t.dataset.forestJump);else if(t.dataset.jump)focusMember(t.dataset.jump);else if(t.dataset.view)nav(t.dataset.view);else if(t.dataset.nav)nav(t.dataset.nav);else if(t.dataset.open)showProfile(t.dataset.open);else if(t.dataset.relation){if(!byId(selfId)){openSetup();return}addForm(t.dataset.relation,selfId,null)}else if(t.dataset.relative){addForm(t.dataset.relative,t.dataset.to,null)}else if(t.dataset.edit){addForm('',null,t.dataset.edit)}else if(t.dataset.self){selfId=t.dataset.self;localStorage.setItem(SELF,selfId);save();showProfile(selfId)}else if(t.dataset.children){childCountForm(t.dataset.children)}else if(t.dataset.branchHistory){historyForm(null,t.dataset.branchHistory)}else if(t.dataset.hist){historyForm(t.dataset.hist,null)}else if(t.dataset.delete){confirmDeleteMember(t.dataset.delete)}
 });
@@ -1826,8 +1898,11 @@ $('backupBtn').onclick=$('backupAgain').onclick=backup;$('restoreBtn').onclick=f
 $('restoreFile').onchange=async function(){var file=this.files[0];if(!file)return;try{var obj=JSON.parse(await file.text());var pp=Array.isArray(obj)?obj:obj.people;if(!Array.isArray(pp))throw new Error('Invalid family archive');if(!confirm('Restore '+pp.length+' people? This replaces local family records.'))return;people=pp.map(norm);history=Array.isArray(obj.history)?obj.history:[];selfId=obj.selfId||people[0]?.id||'';selectedId=obj.selectedId||selfId;relationshipFocusId='';generationLabels=obj.generationLabels&&typeof obj.generationLabels==='object'?obj.generationLabels:{};localStorage.setItem('shakhayein-generation-labels-v1',JSON.stringify(generationLabels));localStorage.setItem('shakhayein-selected-id',selectedId);localStorage.setItem(SELF,selfId);localStorage.setItem(HISTORY,JSON.stringify(history));if(obj.settings&&typeof obj.settings==='object'){localStorage.setItem(SETKEY,JSON.stringify(obj.settings));$('lead').value=String(obj.settings.lead??7)}if(typeof obj.menuAnimations==='boolean'){motionEnabled=obj.menuAnimations;localStorage.setItem('shakhayein-menu-motion',motionEnabled?'on':'off');document.body.classList.toggle('no-animations',!motionEnabled);$('menuAnimations').checked=motionEnabled}if(obj.treeMode==='overview'||obj.treeMode==='chart'){treeMode=obj.treeMode;localStorage.setItem('shakhayein-tree-mode',treeMode)}activeFamilyId=obj.activeFamilyId||'';if(activeFamilyId)localStorage.setItem('shakhayein-active-family',activeFamilyId);save();alert('Family archive restored')}catch(err){alert('Cannot read archive: '+err.message)}this.value=''};
 $('exportCalendar').onclick=$('calendarSettings').onclick=ics;
 $('lead').value=String((function(){try{return JSON.parse(localStorage.getItem(SETKEY)||'{}').lead??7}catch(e){return 7}})());
-$('lead').onchange=function(){localStorage.setItem(SETKEY,JSON.stringify({lead:Number(this.value)}));alert('Birthday reminder preference saved.')};
+$('lead').onchange=function(){localStorage.setItem(SETKEY,JSON.stringify({lead:Number(this.value)}));notificationState('requesting',null,'Reminder preferences updated. Rescheduling iPhone alerts…')};
 $('enableNotifications').onclick=askNotification;
+$('enableBirthdaysQuick').onclick=askNotification;
+$('testBirthdayNotification').onclick=testNotification;
+$('refreshBirthdayNotifications').onclick=checkNotificationStatus;
 $('zoomIn').onclick=function(){setZoom(scale*1.25)};
 $('zoomOut').onclick=function(){setZoom(scale/1.25)};
 $('fitTree').onclick=centerTree;
