@@ -699,6 +699,7 @@ const bigDom=makeWindow(win=>{
  win.localStorage.setItem('shakhayein-self-id','alankar');
  win.localStorage.setItem('shakhayein-tree-mode','chart');
  win.localStorage.setItem('shakhayein-chart-layout','auto');
+ win.localStorage.setItem('shakhayein-horizontal-forest-v1','yes');
  win.HTMLElement.prototype.scrollTo=function(args){this.scrollLeft=args?.left||0};
 });
 const bd=bigDom.window.document,BE=bigDom.window.Event;
