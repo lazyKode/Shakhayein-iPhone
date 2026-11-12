@@ -390,6 +390,21 @@ body.no-effects .forestPerson{animation:none}
 .birthdayIntroIcon{font-size:27px}
 .birthdayIntro .btn{flex-shrink:0}
 @media(max-width:400px){.birthdayIntro{flex-wrap:wrap}.birthdayIntro .btn{width:100%}}
+
+/* Empty-connection state is a reviewable record list, not a fabricated genealogy. */
+.unlinkedGuide{margin:0 14px 15px;padding:16px;border:1px solid #d8b48c;background:#fff8ee;color:#4f493d;border-radius:15px}
+.unlinkedGuide strong{display:block;font:20px Georgia,serif;color:#594b39;margin-bottom:6px}
+.unlinkedGuide p{font-size:12px;line-height:1.6;margin:0}
+.unlinkedDirectory{padding:0 14px 28px;display:grid;gap:10px}
+.unlinkedRecord{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #dae4db;border-radius:14px;padding:12px;flex-wrap:wrap}
+.unlinkedRecordName{flex:1;min-width:140px;color:#244c38}.unlinkedRecordName strong{font-size:14px;display:block}.unlinkedRecordName span{display:block;font-size:11px;color:#718676;margin-top:5px}
+.unlinkedRecord .btn.primary{background:#205e48;color:#fff;border-color:#205e48}
+.chartLane.chartLane-unlinked{background:#fff9f0;border-color:#ddc5a6}
+.chartLane-unlinked .chartLaneMark{background:#f4e8d8}
+.chartUnlinkedGuide{position:absolute;z-index:4;top:102px;left:154px;max-width:360px;padding:10px 12px;background:#fff7e9;border:1px solid #d9bd94;border-radius:12px;color:#5d503d;font-size:11px}
+.chartUnlinkedGuide strong{display:block;font-size:14px;margin-bottom:4px}
+.chartUnlinkedGuide span{display:block;line-height:1.4}
+
 </style></head>
 <body>
 <div class="appChrome" id="appChrome">
@@ -1358,6 +1373,75 @@ function maternalUncleBranches(model){
  });
 }
 
+function linkExistingRecord(member,relation,anchor){
+ if(!member||!anchor||member.id===anchor.id)return false;
+ // Existing records may carry several independent relationships. Never
+ // overwrite parent IDs simply to connect a person to the main family.
+ if(relation==='spouse'){
+  if(isAncestor(member.id,anchor.id)||isAncestor(anchor.id,member.id)){
+   alert('A parent or descendant cannot also be a spouse.');return false;
+  }
+  linkPartners(member,anchor);return true;
+ }
+ if(relation==='brother'||relation==='sister'){
+  if(isAncestor(member.id,anchor.id)||isAncestor(anchor.id,member.id)){
+   alert('Ancestors and descendants cannot be siblings.');return false;
+  }
+  if(member.siblingOf&&member.siblingOf!==anchor.id&&
+     !areSiblings(member,anchor)){
+   alert('This record already names a different sibling. Open its family connections first.');return false;
+  }
+  member.gender=member.gender||(relation==='brother'?'male':'female');
+  member.siblingOf=anchor.id;
+  // Do not erase the person's existing parents.
+  return true;
+ }
+ if(relation==='father'||relation==='mother'){
+  if(!canParent(member,anchor)){alert('This would create a family-tree loop.');return false}
+  if(anchor.parents.includes(member.id))return true;
+  if(anchor.parents.length>=2){alert('The selected person already has two recorded parents. Review their profile first.');return false}
+  var intended=relation==='father'?'male':'female';
+  if(member.gender&&member.gender!==intended){alert('Recorded gender conflicts with the chosen relationship. Edit the member before linking.');return false}
+  var existingParent=anchor.parents.map(byId).find(function(p){return p&&p.gender===intended});
+  if(existingParent){alert('A different '+relation+' is already recorded. Review the relationship before changing it.');return false}
+  member.gender=member.gender||intended;anchor.parents.push(member.id);return true;
+ }
+ if(relation==='son'||relation==='daughter'){
+  if(!canParent(anchor,member)){alert('This would create a family-tree loop.');return false}
+  if(member.parents.includes(anchor.id))return true;
+  if(member.parents.length>=2){alert('This person already has two recorded parents. Edit their profile before changing them.');return false}
+  member.gender=member.gender||(relation==='son'?'male':'female');
+  member.parents.push(anchor.id);return true;
+ }
+ return false;
+}
+function linkExistingRelativeWizard(id){
+ var person=byId(id),linked=connectedToSelf();
+ if(!person)return;
+ if(linked.has(id)){showProfile(id);return}
+ var choices=people.filter(function(p){return p.id!==id&&linked.has(p.id)});
+ if(!choices.length){openModal('Connect family records','<p class="muted">Set yourself as a family member first. Then choose a known connection.</p>');return}
+ var body='<p class="muted">Link <strong>'+esc(person.name)+'</strong> to someone already in your family. The existing record, birthdays, and other relationships will be preserved.</p>'+
+  '<label>Existing family member<select id="existingLinkAnchor">'+choices.map(function(p){return opt(p,selfId)}).join('')+'</select></label>'+
+  '<label>How is '+esc(person.name)+' related to the selected person?<select id="existingLinkRelation">'+
+  [['brother','Their brother'],['sister','Their sister'],['father','Their father'],['mother','Their mother'],
+   ['son','Their son'],['daughter','Their daughter'],['spouse','Their spouse']].map(function(pair){return '<option value="'+pair[0]+'">'+pair[1]+'</option>'}).join('')+'</select></label>'+
+  '<div class="notice">Only confirmed relationships should be recorded. Unknown ancestry can remain unlinked until you have reliable information.</div>'+
+  '<div class="actions"><button class="btn primary" id="existingLinkSave">Connect family record</button><button class="btn" id="existingLinkCancel">Cancel</button></div>';
+ openModal('Connect '+person.name,body);
+ $('existingLinkCancel').onclick=closeModal;
+ $('existingLinkSave').onclick=function(){
+  var anchor=byId($('existingLinkAnchor').value);
+  if(!anchor||!connectedToSelf().has(anchor.id)){alert('Choose a connected family member.');return}
+  if(!linkExistingRecord(person,$('existingLinkRelation').value,anchor))return;
+  activeFamilyId='';localStorage.removeItem('shakhayein-active-family');
+  save();closeModal();
+  var resolved=familyForPerson(person.id);
+  if(resolved){activeFamilyId=resolved;localStorage.setItem('shakhayein-active-family',resolved);render()}
+  showProfile(person.id);
+ };
+}
+
 function familyChoices(model){
  var opts=model.branches.map(function(branch){
   var label=branch.type==='origin'?"Father's side":branch.type==='maternal'?"Mother's side":
@@ -1387,7 +1471,9 @@ function renderFamilyPicker(model){
  if(!select)return;
  select.innerHTML=choices.map(function(x){return '<option value="'+esc(x.id)+'"'+(choice&&choice.id===x.id?' selected':'')+'>'+esc(x.label)+'</option>'}).join('');
  select.disabled=!choices.length;
- var label=choice&&choice.branch?choice.branch.type==='extended'&&choice.branch.id==='forest-extended-close'?
+ var label=choice&&choice.branch?choice.branch.type==='unlinked'?
+  choice.branch.members.length+' records · Choose Connect to family to record real relationships':
+  choice.branch.type==='extended'&&choice.branch.id==='forest-extended-close'?
   choice.branch.members.length+' people · How your maternal relatives connect to you':
   choice.branch.members.length+' relatives · Only this tree is displayed':
   choice?'Your household and descendants':'Start by adding yourself';
@@ -1431,7 +1517,16 @@ function renderOverview(){
  '<p>'+(isHome?'The family you and your partner are building together.':'One ancestral family at a time. Swipe sideways within the generation to explore siblings oldest to youngest.')+'</p></div>'+
  '<div class="forestCount">'+(isHome?model.household.length:tree?tree.members.length:people.length)+'</div></div>';
  var html=intro;
- if(tree)html+='<div class="forestRail" id="forestRail">'+renderForestBranch(tree,model)+'</div>';
+ if(tree&&tree.type==='unlinked'){
+  html+='<section class="unlinkedGuide" role="status"><strong>These records are not connected yet</strong>'+
+   '<p>Shakhayein cannot safely draw a line to your family without a recorded relationship. Connect each person to a known relative; the chart will then put them in the correct family and generation automatically.</p></section>'+
+   '<div class="unlinkedDirectory">'+tree.members.map(function(p){
+    return '<div class="unlinkedRecord"><div class="unlinkedRecordName"><strong>'+esc(p.name)+'</strong>'+
+     '<span>'+esc(p.birth?writtenDate(p.birth):'Birthday unknown')+'</span></div>'+
+     '<button type="button" class="btn slim" data-open="'+esc(p.id)+'">View</button>'+
+     '<button type="button" class="btn slim primary" data-link-existing="'+esc(p.id)+'">Connect to family</button></div>';
+   }).join('')+'</div>';
+ }else if(tree)html+='<div class="forestRail" id="forestRail">'+renderForestBranch(tree,model)+'</div>';
  if(isHome){
   var levels=Array.from(new Set(model.household.map(function(p){return gen[p.id]||0}))).sort(function(a,b){return a-b});
   var rows=levels.map(function(lev){
@@ -1631,8 +1726,11 @@ function renderTree(){
   var n=layout.coords[id];cards+=chartMemberMarkup(n.p,n.x,n.y,n.zone);
  });
  var svg='<svg class="geneConnectors" aria-hidden="true" width="'+worldW+'" height="'+worldH+'" viewBox="0 0 '+worldW+' '+worldH+'">'+lines.svg+'</svg>';
+ var chartChoice=currentFamilyChoice(model);
+ var chartUnlinked=chartChoice&&chartChoice.branch&&chartChoice.branch.type==='unlinked'?
+  '<div class="chartUnlinkedGuide"><strong>Connection needed</strong><span>These people have no known path to your family. Tap a card, then choose Connect to family.</span></div>':'';
  world.style.width=worldW+'px';world.style.height=worldH+'px';
- world.innerHTML=background+guides+'<div class="chartCanvasHeader"><span class="dot"></span> GENERATIONS · '+layout.zones.length+' FAMILY BRANCHES</div>'+svg+labels+lines.hearts+cards;
+ world.innerHTML=background+guides+'<div class="chartCanvasHeader"><span class="dot"></span> '+(chartUnlinked?'UNLINKED RECORDS · CONNECTION REQUIRED':'FAMILY GENERATIONS · '+layout.zones.length+' ACTIVE BRANCH')+'</div>'+chartUnlinked+svg+labels+lines.hearts+cards;
  lastLayout={width:worldW,height:worldH};updatePanSize();updateSelectedChip();updateRelationshipBanner();renderOverview();applyTreeMode();
  document.querySelectorAll('#chartScopeBar [data-chart-scope]').forEach(function(button){
   var active=button.dataset.chartScope===chartScope;
@@ -1883,6 +1981,7 @@ function showProfile(id){var p=byId(id);if(!p)return;markSelected(id);var parent
  var body='<div class="notice" style="margin-bottom:13px">'+esc(lifeLabel(p))+'</div><div class="familyPreview"><strong>🔗 Related to you</strong><p>'+esc(relationshipText)+'</p><button class="btn primary" data-rel-view="'+esc(id)+'">View only our relationship →</button></div><div class="actions"><button class="btn slim primary" data-edit="'+esc(id)+'">Edit record</button><button class="btn slim" data-self="'+esc(id)+'">'+(id===selfId?'✦ This is me':'Set as me')+'</button></div><div class="divider"></div><div class="eyebrow">Branch details</div>';
  body+=line('Born',p.birth?writtenDate(p.birth):knownBirthYear(p)!==null?'Approx. '+knownBirthYear(p):'Unknown')+line('Approximate age',p.approxAge?p.approxAge+' (recorded '+(p.ageAsOfYear||'unknown year')+')':'')+line('Sibling birth order',p.birthOrder?'#'+p.birthOrder+' (1 = eldest)':'')+line('Died',p.death?writtenDate(p.death):(isDeparted(p)?'Date unknown':''))+line('Ancestral village',p.village)+line('District / State',[p.district,p.state].filter(Boolean).join(', '))+line('Gotra',p.gotra)+line('Birthplace',p.birthplace)+line('Occupation',p.occupation)+line('Education',p.education)+line('Wedding date',p.marriage)+line('Source',p.source);
  if(p.notes)body+='<h3>Life story</h3><p style="white-space:pre-wrap">'+esc(p.notes)+'</p>';
+ if(!connectedToSelf().has(id)&&byId(selfId)&&id!==selfId)body+='<div class="notice"><strong>Connection not recorded</strong><p>Link this person to a known family member to place them correctly in the tree.</p><button class="btn primary" data-link-existing="'+esc(id)+'">Connect to family</button></div>';
  body+='<h3>Family connections</h3><p class="muted">Parents: '+(parents.map(function(x){return esc(x.name)}).join(' & ')||'Not yet recorded')+'<br>Siblings: '+(siblings.map(function(x){return esc(x.name)}).join(', ')||'Not yet recorded')+'<br>Spouses / partners: '+(partners.map(function(x){return esc(x.name)}).join(', ')||'Not yet recorded')+'<br>Children: '+(children.map(function(x){return esc(x.name)}).join(', ')||'Not yet recorded')+'</p><div class="divider"></div><h3>Grow this branch</h3><div class="quick">'+['father','mother','brother','sister','spouse','son','daughter'].map(function(rel){return '<button class="btn slim" data-relative="'+rel+'" data-to="'+esc(id)+'">+ '+rel+'</button>'}).join('')+'</div><div class="actions"><button class="btn primary" data-children="'+esc(id)+'">👶 Add children by number</button><button class="btn slim" data-branch-history="'+esc(id)+'">+ Life event</button><button class="btn slim danger" data-delete="'+esc(id)+'">Delete this member</button></div>';
  openModal(p.name,body)
 }
@@ -1935,8 +2034,8 @@ function testNotification(){
   notificationState('requesting',null,'A test alert will be scheduled if permission is enabled.');
  }else notificationState('not-requested',null,'Test alerts are available in the installed iPhone app.');
 }
-document.body.addEventListener('click',function(e){var t=e.target.closest('[data-view],[data-nav],[data-open],[data-relation],[data-relative],[data-edit],[data-self],[data-delete],[data-hist],[data-branch-history],[data-children],[data-jump],[data-forest-jump],[data-start-tree],[data-gen],[data-full-tree],[data-rel-view]');if(!t)return;
- if(t.hasAttribute('data-start-tree'))openSetup();else if(t.hasAttribute('data-full-tree'))showFullTree();else if(t.dataset.relView)viewRelationship(t.dataset.relView);else if(t.hasAttribute('data-gen'))editGeneration(t.dataset.gen);else if(t.dataset.forestJump)jumpForestBranch(t.dataset.forestJump);else if(t.dataset.jump)focusMember(t.dataset.jump);else if(t.dataset.view)nav(t.dataset.view);else if(t.dataset.nav)nav(t.dataset.nav);else if(t.dataset.open)showProfile(t.dataset.open);else if(t.dataset.relation){if(!byId(selfId)){openSetup();return}addForm(t.dataset.relation,selfId,null)}else if(t.dataset.relative){addForm(t.dataset.relative,t.dataset.to,null)}else if(t.dataset.edit){addForm('',null,t.dataset.edit)}else if(t.dataset.self){selfId=t.dataset.self;localStorage.setItem(SELF,selfId);save();showProfile(selfId)}else if(t.dataset.children){childCountForm(t.dataset.children)}else if(t.dataset.branchHistory){historyForm(null,t.dataset.branchHistory)}else if(t.dataset.hist){historyForm(t.dataset.hist,null)}else if(t.dataset.delete){confirmDeleteMember(t.dataset.delete)}
+document.body.addEventListener('click',function(e){var t=e.target.closest('[data-view],[data-nav],[data-open],[data-relation],[data-relative],[data-edit],[data-self],[data-delete],[data-hist],[data-branch-history],[data-children],[data-jump],[data-forest-jump],[data-start-tree],[data-gen],[data-full-tree],[data-rel-view],[data-link-existing]');if(!t)return;
+ if(t.hasAttribute('data-start-tree'))openSetup();else if(t.dataset.linkExisting)linkExistingRelativeWizard(t.dataset.linkExisting);else if(t.hasAttribute('data-full-tree'))showFullTree();else if(t.dataset.relView)viewRelationship(t.dataset.relView);else if(t.hasAttribute('data-gen'))editGeneration(t.dataset.gen);else if(t.dataset.forestJump)jumpForestBranch(t.dataset.forestJump);else if(t.dataset.jump)focusMember(t.dataset.jump);else if(t.dataset.view)nav(t.dataset.view);else if(t.dataset.nav)nav(t.dataset.nav);else if(t.dataset.open)showProfile(t.dataset.open);else if(t.dataset.relation){if(!byId(selfId)){openSetup();return}addForm(t.dataset.relation,selfId,null)}else if(t.dataset.relative){addForm(t.dataset.relative,t.dataset.to,null)}else if(t.dataset.edit){addForm('',null,t.dataset.edit)}else if(t.dataset.self){selfId=t.dataset.self;localStorage.setItem(SELF,selfId);save();showProfile(selfId)}else if(t.dataset.children){childCountForm(t.dataset.children)}else if(t.dataset.branchHistory){historyForm(null,t.dataset.branchHistory)}else if(t.dataset.hist){historyForm(t.dataset.hist,null)}else if(t.dataset.delete){confirmDeleteMember(t.dataset.delete)}
 });
 $('topAdd').onclick=$('treeAdd').onclick=$('peopleAdd').onclick=$('otherBtn').onclick=function(){addForm('',selfId||selectedId,null)};
 $('selfBtn').onclick=function(){if(byId(selfId))showProfile(selfId);else openSetup()};
