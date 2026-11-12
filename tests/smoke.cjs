@@ -376,7 +376,7 @@ const laneTypes=()=>[...nd.querySelectorAll('.chartLane')].map(x=>x.dataset.char
 try{
  assert(nd.querySelector('#tree').classList.contains('overview-mode'));
  assert.equal(nd.querySelectorAll('#forestRail .forestTree').length,1,'Only one ancestral tree is visible');
- assert.equal(nd.querySelector('#activeFamilySelect').options.length,4,'Father, Mother, Partner and Household are available');
+ assert.equal(nd.querySelector('#activeFamilySelect').options.length,5,'Father, Mother, Partner, Extended Family and Household are available');
  assert.equal(nd.querySelector('#forestRail .forestTree').dataset.forestFamily,'origin');
  const brothers=['p1','p2','p3','f1','p4','p5'];
  const coords=brothers.map(position);
@@ -413,6 +413,20 @@ try{
  assert(nd.querySelector('.forestHousehold'),'Shared household replaces ancestral tree');
  assert.equal(nd.querySelectorAll('#forestRail .forestTree').length,0);
  assert.equal(nd.querySelectorAll('.forestHousehold .forestPerson').length,2);
+ // Extended family must show the bridge, not an isolated maternal uncle.
+ choose('extended');
+ assert.equal(nd.querySelectorAll('#forestRail .forestTree').length,1,'Extended Family displays one coherent tree');
+ assert.equal(nd.querySelector('.forestTree').dataset.forestFamily,'extended');
+ const connected=['f1','m1','mu','self','wife'];
+ const displayed=Array.from(nd.querySelectorAll('#forestRail .forestPerson')).map(p=>p.dataset.open);
+ assert.deepEqual(new Set(displayed),new Set(connected),'Connected extended family includes both parents, maternal uncle, user and wife');
+ assert(!displayed.includes('p1')&&!displayed.includes('f2'),'Paternal uncles and partner ancestors must not overwhelm extended view');
+ assert.equal(position('f1').y,position('m1').y,'Mother and father are in same generation');
+ assert.equal(position('m1').y,position('mu').y,'Maternal uncle shares generation with mother and father');
+ assert(position('self').y>position('m1').y,'User appears in next generation');
+ assert.equal(position('self').y,position('wife').y,'Wife appears beside user');
+ assert.equal(Math.abs(position('self').x-position('wife').x),162,'User and spouse are adjacent cards');
+ assert.equal(nd.querySelector('#activeFamilySelect').selectedOptions[0].textContent.includes('Extended Family'),true);
  choose('origin');
  nd.querySelector('#modeChart').click();
  assert.deepEqual(laneTypes(),['origin'],'Chart shows only the selected father family');
@@ -429,6 +443,12 @@ try{
  assert(!nd.querySelector('.treeNode.genePerson[data-open="f1"]'),'Father not imported into in-laws chart');
  choose('household');
  assert.deepEqual(laneTypes(),['household'],'Chart switches to shared household only');
+ choose('extended');
+ assert.deepEqual(laneTypes(),['extended'],'Extended chart appears as a single family zone');
+ assert.deepEqual(new Set(Array.from(nd.querySelectorAll('.treeNode.genePerson')).map(x=>x.dataset.open)),new Set(['f1','m1','mu','self','wife']),'Chart contains the same five connected members');
+ assert(nd.querySelector('.geneSiblingLink'),'Maternal uncle and mother have a sibling connector');
+ assert(nd.querySelector('.geneChildDrop[data-child="self"]'),'The user is connected to their parents');
+ assert(nd.querySelectorAll('.geneMarriageLink').length>=2,'Parents and user/spouse have marriage links');
  nd.querySelector('#modeOverview').click();
  choose('origin');
  // Tapping the user in father's tree must not silently switch to household.
