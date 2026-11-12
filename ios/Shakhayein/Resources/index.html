@@ -1543,8 +1543,9 @@ function chooseFamily(id){
  relationshipFocusId='';fitMode=false;
  renderTree();
  if(treeMode==='chart'){
-  scale=(window.innerWidth||390)<600?.93:1;updatePanSize();
-  $('treeViewport').scrollLeft=0;$('treeViewport').scrollTop=0;
+  scale=(window.innerWidth||390)<600?.94:1;updatePanSize();
+  if(chartFocusEnabled(model))setTimeout(centerChartFocus,0);
+  else{$('treeViewport').scrollLeft=0;$('treeViewport').scrollTop=0}
  }else{
   $('overviewViewport').scrollLeft=0;$('overviewViewport').scrollTop=0;
  }
@@ -1611,15 +1612,15 @@ function applyTreeMode(){
 function switchTreeMode(mode){
  if(mode!=='overview'&&mode!=='chart')return;
  treeMode=mode;localStorage.setItem('shakhayein-tree-mode',mode);
+ if(mode==='chart')renderTree();
  applyTreeMode();
  if(mode==='chart')setTimeout(function(){
-  // Start at a legible zoom, centered on the selected person.
-  scale=(window.innerWidth||390)<600?.86:1;fitMode=false;updatePanSize();
+  scale=(window.innerWidth||390)<600?.94:1;fitMode=false;updatePanSize();
   if(relationshipFocusId){$('treeViewport').scrollLeft=0;$('treeViewport').scrollTop=0}
+  else if(chartFocusEnabled(familyForestModel()))centerChartFocus();
   else centerSelected();
  },0);
 }
-
 
 function genealogyChartZones(model,scope){
  var choice=currentFamilyChoice(model);
@@ -1788,6 +1789,188 @@ function renderRelationshipChart(path){
  $('tree').classList.add('route-mode');
  updatePanSize();updateSelectedChip();updateRelationshipBanner();renderOverview();applyTreeMode();
 }
+/* Readable focus mode: one couple or one parent with their direct children.
+   The full genealogical chart is always available as a separate overview. */
+function chartFamilyGroups(model){
+ var choice=currentFamilyChoice(model),members=choice&&choice.branch?choice.branch.members:model.household;
+ var subset={},original={};members.forEach(function(p,i){subset[p.id]={x:0,y:(model.gen[p.id]||0)*220,p:p};original[p.id]=i});
+ var groups=groupedParentFamilies(subset).map(function(g){
+  return {id:'parents:'+g.ids.join('|'),ids:g.ids,children:g.children.slice(),
+   suggested:g.suggested,level:Math.min.apply(null,g.ids.map(function(id){return model.gen[id]||0}))};
+ });
+ var done=new Set(groups.map(function(g){return g.ids.join('|')}));
+ // Couples with no saved children must still be available for exploration.
+ members.forEach(function(p){
+  (p.spouses||[]).forEach(function(spid){
+   if(!subset[spid])return;
+   var ids=[p.id,spid].sort(),key=ids.join('|');
+   if(done.has(key))return;
+   done.add(key);groups.push({id:'parents:'+key,ids:ids,children:[],
+    suggested:false,level:model.gen[p.id]||0});
+  });
+ });
+ var represented=new Set(groups.flatMap(function(g){return g.ids.concat(g.children)}));
+ members.forEach(function(p){
+  if(!represented.has(p.id))groups.push({id:'individual:'+p.id,ids:[p.id],children:[],
+   suggested:false,level:model.gen[p.id]||0});
+ });
+ var mySpouseIds=new Set((model.partners||[]).map(function(p){return p.id}));
+ function rank(g){
+  if(g.children.includes(selfId))return 0;
+  if(g.children.some(function(id){return mySpouseIds.has(id)}))return 1;
+  if(g.ids.includes(selfId))return 2;
+  if(g.ids.some(function(id){return mySpouseIds.has(id)}))return 3;
+  return 4;
+ }
+ groups.sort(function(a,b){
+  return rank(a)-rank(b)||a.level-b.level||
+   ageOrder(byId(a.ids[0]),byId(b.ids[0]))||
+   (original[a.ids[0]]??9999)-(original[b.ids[0]]??9999);
+ });
+ groups.forEach(function(g){
+  g.parents=g.ids.map(byId).filter(Boolean);
+  g.childrenPeople=g.children.map(byId).filter(Boolean).sort(function(a,b){
+   return ageOrder(a,b)||(original[a.id]??9999)-(original[b.id]??9999);
+  });
+  g.label=g.parents.map(function(p){return p.name}).join(' + ')+' · '+g.childrenPeople.length+
+   (g.childrenPeople.length===1?' child':' children');
+ });
+ return groups;
+}
+function chartFocusEnabled(model){
+ var choice=currentFamilyChoice(model);
+ if(!choice||choice.branch&&choice.branch.type==='unlinked'||relationshipFocusId)return false;
+ if(chartDisplayPreference==='focus')return true;
+ if(chartDisplayPreference==='full')return false;
+ var members=choice.branch?choice.branch.members:model.household;
+ return members.length>=11;
+}
+function selectChartGroup(model){
+ var groups=chartFamilyGroups(model);
+ var group=groups.find(function(g){return g.id===chartGroupKey})||groups[0]||null;
+ if(group&&chartGroupKey!==group.id)chartGroupKey=group.id;
+ return {groups:groups,group:group};
+}
+function updateChartExploreControls(model,focus,selection){
+ var bar=$('chartExploreBar'),groups=selection?selection.groups:chartFamilyGroups(model),selected=selection?selection.group:selectChartGroup(model).group;
+ if(!bar)return;
+ bar.classList.toggle('entire',!focus);
+ $('chartFocusMode').classList.toggle('active',focus);
+ $('chartEntireMode').classList.toggle('active',!focus);
+ $('chartFocusMode').setAttribute('aria-pressed',focus?'true':'false');
+ $('chartEntireMode').setAttribute('aria-pressed',focus?'false':'true');
+ $('chartFamilyCount').textContent=groups.length+' '+(groups.length===1?'group':'groups');
+ $('chartFamilyGroup').innerHTML=groups.map(function(g){
+  return '<option value="'+esc(g.id)+'"'+(selected&&g.id===selected.id?' selected':'')+'>'+esc(g.label)+'</option>';
+ }).join('');
+ var index=selected?groups.findIndex(function(g){return g.id===selected.id}):0;
+ $('chartPrevFamily').disabled=groups.length<2;
+ $('chartNextFamily').disabled=groups.length<2;
+ if(groups.length)$('chartFamilyGroup').value=selected.id;
+}
+function centerChartFocus(){
+ var viewport=$('treeViewport'),parent=Array.from($('treeWorld').querySelectorAll('.treeNode.genePerson.focusParent'));
+ if(!parent.length)return;
+ var x=parent.reduce(function(total,card){return total+card.offsetLeft+90},0)/parent.length;
+ // Some test DOMs report no layout. Style positions are a safe fallback.
+ if(!x)x=parent.reduce(function(total,card){return total+parseFloat(card.style.left)+90},0)/parent.length;
+ viewport.scrollLeft=Math.max(0,x*scale-(viewport.clientWidth||window.innerWidth||390)/2);
+ viewport.scrollTop=0;
+}
+function browseChartGroup(delta){
+ var model=familyForestModel(),data=selectChartGroup(model),index=data.groups.findIndex(function(g){return g.id===data.group?.id});
+ if(index<0||data.groups.length<2)return;
+ var next=data.groups[(index+delta+data.groups.length)%data.groups.length];
+ activateChartGroup(next.id);
+}
+function activateChartGroup(key){
+ var model=familyForestModel(),groups=chartFamilyGroups(model);
+ if(!groups.some(function(g){return g.id===key}))return;
+ chartGroupKey=key;localStorage.setItem('shakhayein-chart-group',key);
+ chartDisplayPreference='focus';localStorage.setItem('shakhayein-chart-layout','focus');
+ fitMode=false;renderTree();
+ scale=(window.innerWidth||390)<600?.94:1;updatePanSize();
+ setTimeout(centerChartFocus,0);
+}
+function changeChartDisplay(focused){
+ chartDisplayPreference=focused?'focus':'full';
+ localStorage.setItem('shakhayein-chart-layout',chartDisplayPreference);
+ fitMode=false;renderTree();
+ scale=(window.innerWidth||390)<600?.94:1;updatePanSize();
+ setTimeout(function(){if(focused)centerChartFocus();else centerSelected()},0);
+}
+function focusChildFamily(id){
+ var model=familyForestModel(),groups=chartFamilyGroups(model);
+ var candidate=groups.find(function(g){return g.ids.includes(id)});
+ if(candidate){activateChartGroup(candidate.id)}
+ else if(byId(id))showProfile(id);
+}
+function renderFocusedChart(model){
+ var world=$('treeWorld'),selection=selectChartGroup(model),group=selection.group;
+ updateChartExploreControls(model,true,selection);
+ var cardW=180,cardH=128,parentY=133,childY=360,gap=30;
+ if(!group){
+  world.style.width='500px';world.style.height='350px';
+  world.innerHTML='<div class="chartFocusEmpty">Add a family member to explore this branch.</div>';
+  lastLayout={width:500,height:350};updatePanSize();renderOverview();applyTreeMode();return;
+ }
+ var visibleSet=new Set(genealogyChartZones(model,chartScope).flatMap(function(z){return z.members.map(function(p){return p.id})}));
+ var children=group.childrenPeople;
+ var units=[],inUnits=new Set(),childIds=new Set(group.children);
+ children.forEach(function(child){
+  var spouse=(child.spouses||[]).map(byId).find(function(p){
+   return p&&visibleSet.has(p.id)&&!childIds.has(p.id)&&!inUnits.has(p.id)&&
+    (model.gen[p.id]||0)===(model.gen[child.id]||0);
+  });
+  var memberList=spouse?[child,spouse]:[child];
+  if(spouse)inUnits.add(spouse.id);
+  units.push({members:memberList,child:child,width:memberList.length*cardW+(memberList.length-1)*18});
+ });
+ var rowWidth=units.reduce(function(n,u){return n+u.width},0)+Math.max(0,units.length-1)*gap;
+ var parentWidth=group.parents.length*cardW+Math.max(0,group.parents.length-1)*22;
+ var width=Math.max(540,rowWidth+100,parentWidth+120),height=550;
+ var nodes={},parentCards='',childCards='',buttons='',hearts='';
+ var parentLeft=(width-parentWidth)/2;
+ group.parents.forEach(function(p,i){
+  var x=parentLeft+i*(cardW+22);
+  nodes[p.id]={x:x,y:parentY,p:p};
+  parentCards+=chartMemberMarkup(p,x,parentY,'focus').replace('genePerson','genePerson focusParent');
+ });
+ var left=(width-rowWidth)/2;
+ units.forEach(function(unit,i){
+  unit.members.forEach(function(p,index){
+   var x=left+index*(cardW+18);
+   nodes[p.id]={x:x,y:childY,p:p};
+   childCards+=chartMemberMarkup(p,x,childY,'focus').replace('genePerson','genePerson focusChild');
+   if(index===1)hearts+='<span class="chartFocusMarriage" style="left:'+(x-20)+'px;top:'+(childY+52)+'px">♥</span>';
+  });
+  var next=selection.groups.find(function(g){return g.ids.includes(unit.child.id)});
+  if(next){
+   var x=left+(unit.width-136)/2;
+   buttons+='<button type="button" class="chartFocusBranchButton" data-focus-child="'+esc(unit.child.id)+
+    '" style="left:'+x+'px;top:'+(childY+cardH+13)+'px">Explore their family ›</button>';
+  }
+  left+=unit.width+gap;
+ });
+ var lines=renderParentCouples(nodes,cardW,cardH,'chart');
+ var links='<svg class="geneConnectors chartFocusPath" aria-hidden="true" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'">'+lines.svg+'</svg>';
+ var parents=group.parents.map(function(p){return p.name}).join(' & ');
+ var note=group.suggested?'Dotted connections mean a second parent has not yet been confirmed.':
+  'A shared parent junction connects the children to the recorded parent pair.';
+ var guide=children.length?'CHILDREN · OLDEST TO YOUNGEST':'NO CHILDREN RECORDED';
+ world.style.width=width+'px';world.style.height=height+'px';
+ world.innerHTML='<div class="chartFocusCanvas"><div class="chartFocusTitle">ONE FAMILY AT A TIME</div>'+
+   '<div class="chartFocusDescription">'+esc(parents)+'</div>'+
+   '<div class="chartFocusHint">'+esc(children.length+' '+(children.length===1?'child':'children')+' · Swipe sideways to explore')+'</div>'+
+   '<div class="chartFocusParentGuide"></div><div class="chartFocusGuide">PARENTS</div>'+
+   '<div class="chartFocusChildGuide"></div><div class="chartFocusChildrenGuide">'+guide+'</div>'+
+   '<div class="chartFocusHintRibbon">'+esc(note)+'</div>'+
+   lines.frames+links+parentCards+childCards+hearts+buttons+
+   (children.length?'':'<div class="chartFocusEmpty">No children recorded for this family group. Select another group above.</div>')+'</div>';
+ lastLayout={width:width,height:height};
+ updatePanSize();updateSelectedChip();updateRelationshipBanner();renderOverview();applyTreeMode();
+}
+
 function renderTree(){
  var world=$('treeWorld'),outer=$('treeViewport'),section=$('tree');
  if(!people.length){
@@ -1803,6 +1986,8 @@ function renderTree(){
   if(path.length){renderRelationshipChart(path);return}
  }
  section.classList.remove('route-mode');
+ if(chartFocusEnabled(model)){renderFocusedChart(model);return}
+ updateChartExploreControls(model,false);
  var layout=computeGenealogyChart(model,chartScope),lines=genealogyChartConnectors(layout);
  var worldW=layout.width,worldH=layout.height,background='',guides='',cards='',labels='';
  var colorIcon={origin:'🌿',maternal:'🌺','maternal-uncle':'🌺',household:'⌂',inlaws:'🌸',extended:'✦',related:'🌳',unlinked:'🔗'};
@@ -2128,8 +2313,8 @@ function testNotification(){
   notificationState('requesting',null,'A test alert will be scheduled if permission is enabled.');
  }else notificationState('not-requested',null,'Test alerts are available in the installed iPhone app.');
 }
-document.body.addEventListener('click',function(e){var t=e.target.closest('[data-view],[data-nav],[data-open],[data-relation],[data-relative],[data-edit],[data-self],[data-delete],[data-hist],[data-branch-history],[data-children],[data-jump],[data-forest-jump],[data-start-tree],[data-gen],[data-full-tree],[data-rel-view],[data-link-existing]');if(!t)return;
- if(t.hasAttribute('data-start-tree'))openSetup();else if(t.dataset.linkExisting)linkExistingRelativeWizard(t.dataset.linkExisting);else if(t.hasAttribute('data-full-tree'))showFullTree();else if(t.dataset.relView)viewRelationship(t.dataset.relView);else if(t.hasAttribute('data-gen'))editGeneration(t.dataset.gen);else if(t.dataset.forestJump)jumpForestBranch(t.dataset.forestJump);else if(t.dataset.jump)focusMember(t.dataset.jump);else if(t.dataset.view)nav(t.dataset.view);else if(t.dataset.nav)nav(t.dataset.nav);else if(t.dataset.open)showProfile(t.dataset.open);else if(t.dataset.relation){if(!byId(selfId)){openSetup();return}addForm(t.dataset.relation,selfId,null)}else if(t.dataset.relative){addForm(t.dataset.relative,t.dataset.to,null)}else if(t.dataset.edit){addForm('',null,t.dataset.edit)}else if(t.dataset.self){selfId=t.dataset.self;localStorage.setItem(SELF,selfId);save();showProfile(selfId)}else if(t.dataset.children){childCountForm(t.dataset.children)}else if(t.dataset.branchHistory){historyForm(null,t.dataset.branchHistory)}else if(t.dataset.hist){historyForm(t.dataset.hist,null)}else if(t.dataset.delete){confirmDeleteMember(t.dataset.delete)}
+document.body.addEventListener('click',function(e){var t=e.target.closest('[data-view],[data-nav],[data-open],[data-relation],[data-relative],[data-edit],[data-self],[data-delete],[data-hist],[data-branch-history],[data-children],[data-jump],[data-forest-jump],[data-start-tree],[data-gen],[data-full-tree],[data-rel-view],[data-link-existing],[data-focus-child]');if(!t)return;
+ if(t.hasAttribute('data-start-tree'))openSetup();else if(t.dataset.focusChild)focusChildFamily(t.dataset.focusChild);else if(t.dataset.linkExisting)linkExistingRelativeWizard(t.dataset.linkExisting);else if(t.hasAttribute('data-full-tree'))showFullTree();else if(t.dataset.relView)viewRelationship(t.dataset.relView);else if(t.hasAttribute('data-gen'))editGeneration(t.dataset.gen);else if(t.dataset.forestJump)jumpForestBranch(t.dataset.forestJump);else if(t.dataset.jump)focusMember(t.dataset.jump);else if(t.dataset.view)nav(t.dataset.view);else if(t.dataset.nav)nav(t.dataset.nav);else if(t.dataset.open)showProfile(t.dataset.open);else if(t.dataset.relation){if(!byId(selfId)){openSetup();return}addForm(t.dataset.relation,selfId,null)}else if(t.dataset.relative){addForm(t.dataset.relative,t.dataset.to,null)}else if(t.dataset.edit){addForm('',null,t.dataset.edit)}else if(t.dataset.self){selfId=t.dataset.self;localStorage.setItem(SELF,selfId);save();showProfile(selfId)}else if(t.dataset.children){childCountForm(t.dataset.children)}else if(t.dataset.branchHistory){historyForm(null,t.dataset.branchHistory)}else if(t.dataset.hist){historyForm(t.dataset.hist,null)}else if(t.dataset.delete){confirmDeleteMember(t.dataset.delete)}
 });
 $('topAdd').onclick=$('treeAdd').onclick=$('peopleAdd').onclick=$('otherBtn').onclick=function(){addForm('',selfId||selectedId,null)};
 $('selfBtn').onclick=function(){if(byId(selfId))showProfile(selfId);else openSetup()};
@@ -2152,6 +2337,11 @@ $('zoomDownFloat').onclick=function(){setZoom(scale/1.25)};
 $('zoomUpFloat').onclick=function(){setZoom(scale*1.25)};
 $('zoomFitFloat').onclick=centerTree;
 $('zoomCenterFloat').onclick=centerChartHome;
+$('chartFocusMode').onclick=function(){changeChartDisplay(true)};
+$('chartEntireMode').onclick=function(){changeChartDisplay(false)};
+$('chartFamilyGroup').onchange=function(){activateChartGroup(this.value)};
+$('chartPrevFamily').onclick=function(){browseChartGroup(-1)};
+$('chartNextFamily').onclick=function(){browseChartGroup(1)};
 document.querySelectorAll('#chartScopeBar [data-chart-scope]').forEach(function(btn){
  btn.onclick=function(){focusChartScope(this.dataset.chartScope)};
 });
