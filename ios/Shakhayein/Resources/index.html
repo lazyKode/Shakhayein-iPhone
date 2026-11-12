@@ -423,6 +423,43 @@ body.no-effects .forestPerson{animation:none}
 .forestCoupleUnit{border-width:1.3px;border-radius:16px;background:#e6f5eb60}
 .forestCoupleUnit>span{font-size:9px;top:-11px;padding:2px 7px}
 
+
+/* Progressive-disclosure genealogy chart: readable by default for larger trees. */
+#tree .chartExploreBar{display:none;position:absolute;top:calc(var(--chrome-height) + 140px);left:0;right:0;height:88px;z-index:49;box-sizing:border-box;padding:7px 11px 8px;background:#eef4ee;border-bottom:1px solid #d1e2d4;box-shadow:0 2px 9px #21472f13}
+#tree.chart-mode:not(.route-mode) .chartExploreBar{display:flex;flex-direction:column;gap:5px}
+.chartExploreModes{display:flex;gap:4px;align-items:center;min-height:32px}
+.chartExploreModes button{border:1px solid #ceddcf;border-radius:10px;background:#fff;color:#426b52;min-height:32px;font-weight:800;font-size:12px;padding:6px 13px}
+.chartExploreModes button.active{background:#1b6446;border-color:#1b6446;color:#fff}
+.chartExploreCount{font-size:11px;font-weight:700;color:#718677;margin-left:auto;white-space:nowrap}
+.chartExploreGroupRow{display:flex;align-items:center;gap:5px;min-width:0;flex:1}
+.chartExploreGroupRow select{min-width:0;flex:1;height:37px;min-height:37px;padding:5px 10px;border-radius:11px;background:#fff;border:1px solid #c5d6c9;color:#224f3a;font-size:12px;font-weight:750}
+.chartExploreGroupRow button{flex:0 0 37px;height:37px;background:#fff;border-radius:10px;border:1px solid #c5d6c9;color:#2b7652;font-size:24px;line-height:1}
+.chartExploreBar.entire .chartExploreGroupRow{opacity:.35;pointer-events:none}
+#tree.chart-mode:not(.route-mode) .treeViewport{top:calc(var(--chrome-height) + 228px)!important;height:calc(100dvh - var(--chrome-height) - 228px)!important}
+#tree.chart-mode.route-mode .treeViewport{top:calc(var(--chrome-height) + 140px)!important;height:calc(100dvh - var(--chrome-height) - 140px)!important}
+#tree.chart-mode .chartFocusCanvas{position:absolute;left:0;top:0;right:0;height:100%;background:linear-gradient(#f6f9f4,#fdfdfa)}
+.chartFocusTitle{position:absolute;left:24px;top:22px;font-size:12px;letter-spacing:.12em;color:#538068;font-weight:850;text-transform:uppercase}
+.chartFocusDescription{position:absolute;left:24px;top:47px;font-family:Georgia,serif;font-size:23px;color:#284b35;max-width:670px;line-height:1.15}
+.chartFocusHint{position:absolute;left:24px;top:80px;font-size:11px;color:#7b8d7e}
+.chartFocusEmpty{position:absolute;top:330px;left:0;width:100%;text-align:center;color:#718779;font-size:14px}
+.chartFocusGuide{position:absolute;top:126px;left:14px;color:#6d8b75;font-size:10px;font-weight:850;letter-spacing:.08em;text-transform:uppercase}
+.chartFocusChildrenGuide{position:absolute;top:414px;left:14px;color:#6d8b75;font-size:10px;font-weight:850;letter-spacing:.08em;text-transform:uppercase}
+.chartFocusBranchButton{position:absolute;z-index:5;border:1px solid #afcfb7;border-radius:14px;background:#f0f8ef;color:#286f47;min-height:38px;padding:8px 10px;font-size:11px;font-weight:800;white-space:nowrap}
+.chartFocusBranchButton:active{background:#d6e9d9}
+.chartFocusParentGuide{position:absolute;z-index:1;top:150px;left:0;right:0;border-top:1px dashed #d6e6d9}
+.chartFocusChildGuide{position:absolute;z-index:1;top:450px;left:0;right:0;border-top:1px dashed #d6e6d9}
+.chartFocusHintRibbon{position:absolute;z-index:3;top:375px;left:18px;color:#62816d;font-size:11px}
+.chartFocusCouplePair{position:absolute;z-index:1;border:1.5px solid #88bda2;border-radius:19px;background:#e9f6eb8a;pointer-events:none}
+.chartFocusCouplePair span{position:absolute;top:-12px;left:50%;transform:translateX(-50%);background:#f7fcf7;border:1px solid #add2b7;border-radius:13px;padding:3px 10px;font-size:10px;color:#448a5d;font-weight:850;white-space:nowrap}
+.chartFocusCouplePair.potential{border-style:dashed;border-color:#c4a16a;background:#fcf8ef}
+.chartFocusCouplePair.potential span{border-color:#d9bd91;color:#8d6e42}
+.chartFocusMarriage{position:absolute;z-index:3;display:grid;place-items:center;border-radius:50%;background:#fff9ed;border:1px solid #d9bf90;color:#a68355;width:23px;height:23px;pointer-events:none;font-size:13px}
+.chartFocusPath{position:absolute;z-index:1;overflow:visible;pointer-events:none}
+.chartFocusPath path{stroke:#639f7c;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.chartFocusPath path.suggested{stroke:#bd9a61;stroke-dasharray:6 4}
+.chartFocusPath circle{fill:#fff;stroke:#538f6b;stroke-width:3}
+.chartFocusPath circle.suggested{stroke:#bd9a61}
+
 </style></head>
 <body>
 <div class="appChrome" id="appChrome">
@@ -455,6 +492,18 @@ body.no-effects .forestPerson{animation:none}
  <button type="button" data-chart-scope="origin">My side</button>
  <button type="button" data-chart-scope="inlaws">Partner's side</button>
  <button type="button" data-chart-scope="household">Our home</button>
+</div>
+<div class="chartExploreBar" id="chartExploreBar" aria-label="Chart reading mode">
+ <div class="chartExploreModes" role="group" aria-label="Family chart display">
+  <button type="button" id="chartFocusMode" aria-pressed="false">✦ One family</button>
+  <button type="button" id="chartEntireMode" aria-pressed="false">☷ Full tree</button>
+  <span id="chartFamilyCount" class="chartExploreCount"></span>
+ </div>
+ <div class="chartExploreGroupRow">
+  <button type="button" id="chartPrevFamily" aria-label="Previous family group">‹</button>
+  <select id="chartFamilyGroup" aria-label="Select a couple or family group"></select>
+  <button type="button" id="chartNextFamily" aria-label="Next family group">›</button>
+ </div>
 </div>
 <div class="treeViewport" id="treeViewport"><div class="treePan" id="treePan"><div class="treeWorld" id="treeWorld"></div></div></div><div class="zoomDock" aria-label="Family tree zoom controls"><button id="zoomDownFloat" aria-label="Zoom out">−</button><button id="zoomFitFloat" aria-label="Fit entire tree">Fit</button><button id="zoomCenterFloat" aria-label="Center on selected person">Me</button><span id="zoomLevel" aria-live="polite">100%</span><button id="zoomUpFloat" aria-label="Zoom in">+</button></div><div id="selectedChip" class="selectedChip" aria-live="polite"></div><div id="relationBanner" class="relationBanner" hidden></div><p class="footerInfo treeFooter">Gold border marks your self profile. Golden connectors show partnerships; green branches show parent-child relationships. Scroll horizontally to see extended generations.</p></section>
 <section id="people" class="view"><div class="intro"><div><div class="eyebrow">Family directory</div><h1>All family members</h1></div><button class="btn primary" id="peopleAdd">+ Add person</button></div><input aria-label="Search family" id="search" class="search" placeholder="Search by name, village, district or gotra"><div class="list" id="peopleList"></div></section>
@@ -524,6 +573,9 @@ var $=function(id){return document.getElementById(id)}, esc=function(s){return S
 var people=[],history=[],selfId=localStorage.getItem(SELF)||'',selectedId=localStorage.getItem('shakhayein-selected-id')||'',scale=1,lastLayout={width:500,height:500},fitMode=true,relationshipFocusId='',generationLabels={},motionEnabled=true,visualEffects=true,splashTimer=null,treeMode=localStorage.getItem('shakhayein-tree-mode')==='chart'?'chart':'overview',returnTreeMode='overview';
 var activeFamilyId=localStorage.getItem('shakhayein-active-family')||'';
 var chartScope='all'; // legacy chart filter retained only for old backups
+var chartDisplayPreference=['auto','focus','full'].includes(localStorage.getItem('shakhayein-chart-layout'))?
+ localStorage.getItem('shakhayein-chart-layout'):'auto';
+var chartGroupKey=localStorage.getItem('shakhayein-chart-group')||'';
 if(!localStorage.getItem('shakhayein-horizontal-forest-v1')){
   treeMode='overview';localStorage.setItem('shakhayein-tree-mode','overview');
   localStorage.setItem('shakhayein-horizontal-forest-v1','yes');
