@@ -169,6 +169,41 @@ struct FamilyWebView: UIViewRepresentable {
                             detail: error == nil ? "Test alert scheduled for a few seconds from now." : (error?.localizedDescription ?? "Test failed"))
                     }
                 }
+            case "treeExport":
+                guard let document = payload["document"] as? [String:Any] else { return }
+                let destination = payload["destination"] as? String ?? "share"
+                DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                    let pdf = FamilyTreePDF.make(document: document)
+                    guard !pdf.isEmpty else { return }
+                    DispatchQueue.main.async {
+                        guard let vc = self?.webView?.window?.rootViewController else { return }
+                        if destination == "print" {
+                            let printer = UIPrintInteractionController.shared
+                            let info = UIPrintInfo(dictionary: nil)
+                            info.jobName = "Shakhayein Family Tree"
+                            info.outputType = .general
+                            info.orientation = .landscape
+                            printer.printInfo = info
+                            printer.printingItem = pdf
+                            printer.present(animated: true, completionHandler: nil)
+                        } else {
+                            let filename = "Shakhayein-Family-Tree.pdf"
+                            let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+                            do {
+                                try pdf.write(to: url, options: .atomic)
+                                let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                                if let popover = sheet.popoverPresentationController {
+                                    popover.sourceView = vc.view
+                                    popover.sourceRect = CGRect(x: vc.view.bounds.midX,
+                                        y: vc.view.bounds.midY, width: 1, height: 1)
+                                }
+                                vc.present(sheet, animated: true)
+                            } catch {
+                                print("PDF export failed: \(error.localizedDescription)")
+                            }
+                        }
+                    }
+                }
             case "share":
                 guard let name = payload["name"] as? String,
                       let encoded = payload["base64"] as? String,
@@ -188,6 +223,238 @@ struct FamilyWebView: UIViewRepresentable {
                     }
                 } catch { print("Share error: \(error)") }
             default: break
+            }
+        }
+    }
+}
+
+// Vector PDF renderer: standard A4 landscape, one parental family per page.
+// All family groups are included regardless of how far the user scrolled or zoomed.
+// Multiple siblings paginate without clipping their names or separating couple boxes.
+private enum FamilyTreePDF {
+    private static let page = CGRect(x: 0, y: 0, width: 842, height: 595)
+    private static let margin: CGFloat = 38
+    private static let maxChildren = 4
+    private static let darkGreen = UIColor(red: 0.13, green: 0.34, blue: 0.25, alpha: 1)
+    private static let leafGreen = UIColor(red: 0.33, green: 0.59, blue: 0.43, alpha: 1)
+    private static let parchment = UIColor(red: 0.98, green: 0.99, blue: 0.97, alpha: 1)
+
+    private struct Page {
+        let branch: String
+        let subtitle: String
+        let title: String
+        let parents: [[String: Any]]
+        let children: [[String: Any]]
+        let suggested: Bool
+        let continuation: Int
+        let continuationCount: Int
+    }
+
+    private static func text(_ value: String, in rect: CGRect, size: CGFloat,
+                             bold: Bool = false, color: UIColor = darkGreen,
+                             alignment: NSTextAlignment = .left) {
+        let style = NSMutableParagraphStyle()
+        style.alignment = alignment
+        style.lineBreakMode = .byTruncatingTail
+        let font = bold ? UIFont.systemFont(ofSize: size, weight: .semibold)
+                        : UIFont.systemFont(ofSize: size)
+        (value as NSString).draw(in: rect, withAttributes: [
+            .font: font, .foregroundColor: color, .paragraphStyle: style
+        ])
+    }
+
+    private static func rounded(_ rect: CGRect, radius: CGFloat, fill: UIColor,
+                                border: UIColor? = nil, lineWidth: CGFloat = 1) {
+        let path = UIBezierPath(roundedRect: rect, cornerRadius: radius)
+        fill.setFill()
+        path.fill()
+        if let border = border {
+            border.setStroke()
+            path.lineWidth = lineWidth
+            path.stroke()
+        }
+    }
+
+    private static func drawPerson(_ person: [String: Any], at rect: CGRect) {
+        rounded(rect, radius: 12, fill: .white,
+                border: UIColor(red: 0.68, green: 0.79, blue: 0.70, alpha: 1), lineWidth: 1.3)
+        let name = person["name"] as? String ?? "Unnamed"
+        let birth = person["birth"] as? String ?? "Birth date unknown"
+        let deceased = person["departed"] as? Bool ?? false
+        text(name, in: CGRect(x: rect.minX+9, y:rect.minY+15,
+                              width:rect.width-18, height:36),
+             size: 13, bold: true, alignment: .center)
+        text(birth, in: CGRect(x:rect.minX+8, y:rect.minY+53,
+                               width:rect.width-16, height:18),
+             size: 9.5, color: .darkGray, alignment: .center)
+        if deceased {
+            text("In memory", in: CGRect(x:rect.minX+8, y:rect.minY+71,
+                                        width:rect.width-16, height:16),
+                 size: 9, color: UIColor(red:0.56,green:0.39,blue:0.27,alpha:1),
+                 alignment: .center)
+        }
+    }
+
+    private static func stroke(_ ctx: CGContext, from: CGPoint, to: CGPoint,
+                               dashed: Bool) {
+        ctx.saveGState()
+        ctx.setStrokeColor((dashed ? UIColor(red:0.71,green:0.55,blue:0.29,alpha:1)
+                                      : leafGreen).cgColor)
+        ctx.setLineWidth(2.3)
+        ctx.setLineCap(.round)
+        if dashed { ctx.setLineDash(phase: 0, lengths: [5, 4]) }
+        ctx.move(to: from)
+        ctx.addLine(to: to)
+        ctx.strokePath()
+        ctx.restoreGState()
+    }
+
+    private static func allPages(_ document: [String: Any]) -> [Page] {
+        let sections = document["sections"] as? [[String: Any]] ?? []
+        var pages: [Page] = []
+        for section in sections {
+            let branch = section["title"] as? String ?? "Family Tree"
+            let subtitle = section["subtitle"] as? String ?? "Family relationships"
+            let groups = section["groups"] as? [[String: Any]] ?? []
+            for group in groups {
+                let parents = group["parents"] as? [[String: Any]] ?? []
+                guard !parents.isEmpty else { continue }
+                let children = group["children"] as? [[String: Any]] ?? []
+                let count = max(1, (children.count + maxChildren - 1) / maxChildren)
+                for index in 0..<count {
+                    let lower = index * maxChildren
+                    let upper = min(children.count, lower + maxChildren)
+                    let chunk = lower < upper ? Array(children[lower..<upper]) : []
+                    pages.append(Page(
+                        branch: branch, subtitle: subtitle,
+                        title: group["heading"] as? String ?? "Family",
+                        parents: Array(parents.prefix(2)), children: chunk,
+                        suggested: group["suggested"] as? Bool ?? false,
+                        continuation: index+1, continuationCount: count
+                    ))
+                }
+            }
+        }
+        return pages
+    }
+
+    static func make(document: [String: Any]) -> Data {
+        let pages = allPages(document)
+        guard !pages.isEmpty else { return Data() }
+        let format = UIGraphicsPDFRendererFormat()
+        format.documentInfo = [
+            kCGPDFContextTitle: "Shakhayein - Family Tree",
+            kCGPDFContextCreator: "Shakhayein iPhone"
+        ]
+        let renderer = UIGraphicsPDFRenderer(bounds: page, format: format)
+        return renderer.pdfData { output in
+            for (pageIndex, family) in pages.enumerated() {
+                output.beginPage()
+                let ctx = output.cgContext
+                parchment.setFill()
+                ctx.fill(page)
+
+                // Evergreen brand header and readable family branch title.
+                darkGreen.setFill()
+                ctx.fill(CGRect(x:0,y:0,width:page.width,height:76))
+                text("SHAKHAYEIN", in:CGRect(x:margin,y:17,width:390,height:28),
+                     size:24,bold:true,color:.white)
+                text("FAMILY TREE / PRINTABLE REGISTER",
+                     in:CGRect(x:margin,y:50,width:430,height:15),
+                     size:9,color:UIColor.white.withAlphaComponent(0.82))
+                text(family.branch, in:CGRect(x:margin,y:92,width:600,height:27),
+                     size:20,bold:true)
+                text(family.subtitle, in:CGRect(x:margin,y:121,width:610,height:20),
+                     size:10,color:UIColor.darkGray)
+                text(family.title, in:CGRect(x:margin,y:146,width:758,height:20),
+                     size:12,bold:true)
+                if family.continuationCount > 1 {
+                    text("Children - part \(family.continuation) of \(family.continuationCount)",
+                         in:CGRect(x:620,y:124,width:184,height:17),
+                         size:10,color:.darkGray,alignment:.right)
+                }
+
+                let parents = family.parents
+                let parentW:CGFloat = 180, parentH:CGFloat = 92
+                let parentGap:CGFloat = 30
+                let total = CGFloat(parents.count)*parentW +
+                    CGFloat(max(0, parents.count-1))*parentGap
+                let parentLeft = (page.width-total)/2
+                let top: CGFloat = 195
+                if parents.count > 1 {
+                    rounded(CGRect(x:parentLeft-14,y:top-12,width:total+28,height:parentH+24),
+                            radius:17,fill:UIColor(red:0.89,green:0.96,blue:0.90,alpha:1),
+                            border:leafGreen,lineWidth:1.8)
+                    text("PARENTS / COUPLE",
+                         in:CGRect(x:parentLeft,y:top-27,width:total,height:17),
+                         size:10,bold:true,color:darkGreen,alignment:.center)
+                }
+                let positions = parents.indices.map { parentLeft + CGFloat($0)*(parentW+parentGap) }
+                for (i, person) in parents.enumerated() {
+                    drawPerson(person,at:CGRect(x:positions[i],y:top,width:parentW,height:parentH))
+                }
+
+                if family.suggested {
+                    text("Possible co-parent - confirm relationship in Shakhayein",
+                         in:CGRect(x:180,y:299,width:485,height:18),
+                         size:10,color:UIColor(red:0.53,green:0.39,blue:0.20,alpha:1),
+                         alignment:.center)
+                }
+
+                let kids = family.children
+                if kids.isEmpty {
+                    text("No children recorded in this family unit",
+                         in:CGRect(x:margin,y:367,width:page.width-margin*2,height:30),
+                         size:14,color:.gray,alignment:.center)
+                } else {
+                    let parentCenters = positions.map { $0+parentW/2 }
+                    let jointY:CGFloat = 312
+                    let source = parentCenters.reduce(CGFloat(0),+)
+                        / CGFloat(parentCenters.count)
+                    for x in parentCenters {
+                        stroke(ctx,from:CGPoint(x:x,y:top+parentH),
+                               to:CGPoint(x:x,y:jointY),dashed:family.suggested)
+                    }
+                    if parentCenters.count == 2 {
+                        stroke(ctx,from:CGPoint(x:parentCenters.min()!,y:jointY),
+                               to:CGPoint(x:parentCenters.max()!,y:jointY),
+                               dashed:family.suggested)
+                    }
+                    ctx.saveGState()
+                    leafGreen.setFill()
+                    ctx.fillEllipse(in:CGRect(x:source-4,y:jointY-4,width:8,height:8))
+                    ctx.restoreGState()
+                    let busY:CGFloat = 359
+                    stroke(ctx,from:CGPoint(x:source,y:jointY),
+                           to:CGPoint(x:source,y:busY),dashed:family.suggested)
+                    let childW:CGFloat = 166, childH:CGFloat = 94, childGap:CGFloat = 14
+                    let kidsWidth = CGFloat(kids.count)*childW +
+                        CGFloat(max(0,kids.count-1))*childGap
+                    let childLeft = (page.width-kidsWidth)/2
+                    let centers = kids.indices.map { childLeft+CGFloat($0)*(childW+childGap)+childW/2 }
+                    stroke(ctx,from:CGPoint(x:min(source,centers.min()!),y:busY),
+                           to:CGPoint(x:max(source,centers.max()!),y:busY),
+                           dashed:family.suggested)
+                    for (i, child) in kids.enumerated() {
+                        stroke(ctx,from:CGPoint(x:centers[i],y:busY),
+                               to:CGPoint(x:centers[i],y:379),
+                               dashed:family.suggested)
+                        drawPerson(child,at:CGRect(x:childLeft+CGFloat(i)*(childW+childGap),
+                                                   y:379,width:childW,height:childH))
+                    }
+                    text("CHILDREN / NEXT GENERATION",
+                         in:CGRect(x:margin,y:492,width:page.width-margin*2,height:22),
+                         size:11,bold:true,color:darkGreen,alignment:.center)
+                }
+
+                // Print date and page numbering - all vector and selectable text.
+                let footer = "Shakhayein family register - Birth dates and relationships reflect saved records."
+                text(footer,in:CGRect(x:margin,y:550,width:595,height:18),size:9,color:.gray)
+                text("Page \(pageIndex+1) / \(pages.count)",
+                     in:CGRect(x:685,y:550,width:116,height:18),
+                     size:10,color:darkGreen,alignment:.right)
+                leafGreen.setFill()
+                ctx.fill(CGRect(x:margin,y:540,width:page.width-margin*2,height:1))
             }
         }
     }
