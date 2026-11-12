@@ -405,6 +405,24 @@ body.no-effects .forestPerson{animation:none}
 .chartUnlinkedGuide strong{display:block;font-size:14px;margin-bottom:4px}
 .chartUnlinkedGuide span{display:block;line-height:1.4}
 
+
+/* Couple unit is a single parent family: both cards feed one junction, then
+   one stem branches to every recorded child in birth order. */
+.geneCoupleUnit,.forestCoupleUnit{position:absolute;z-index:1;border:1.8px solid #a6c9b2;border-radius:19px;background:#e5f5e64d;box-shadow:0 3px 11px #40604710;pointer-events:none;box-sizing:border-box}
+.geneCoupleUnit>span,.forestCoupleUnit>span{position:absolute;left:50%;top:-12px;transform:translateX(-50%);display:block;white-space:nowrap;font-weight:800;font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:#377d5b;background:#f9fdf8;border:1px solid #b5d6bd;padding:3px 9px;border-radius:12px}
+.geneCoupleUnit.potential,.forestCoupleUnit.potential{border-style:dashed;border-color:#cfb47e;background:#fff8ec55}
+.geneCoupleUnit.potential>span,.forestCoupleUnit.potential>span{border-color:#e5ca91;background:#fffaf0;color:#96743d;font-size:9px;letter-spacing:.02em}
+.geneConnectors .geneParentLink{stroke:#579d73;stroke-width:2.8;stroke-linejoin:round}
+.geneConnectors .geneParentLink.suggested{stroke:#b89157;stroke-dasharray:5 4}
+.geneConnectors .geneJunction{fill:#fff;stroke:#468c63;stroke-width:2.8}
+.geneConnectors .geneJunction.suggested{stroke:#b89157;stroke-dasharray:3 2}
+.forestLines .forestParentLink{fill:none;stroke:#609c78;stroke-width:2.6;stroke-linejoin:round}
+.forestLines .forestParentLink.suggested{stroke:#bc995f;stroke-dasharray:5 4}
+.forestLines .forestJunction{fill:#fff;stroke:#548b6c;stroke-width:2.5}
+.forestLines .forestJunction.suggested{stroke:#bc995f}
+.forestCoupleUnit{border-width:1.3px;border-radius:16px;background:#e6f5eb60}
+.forestCoupleUnit>span{font-size:9px;top:-11px;padding:2px 7px}
+
 </style></head>
 <body>
 <div class="appChrome" id="appChrome">
@@ -1239,21 +1257,8 @@ function makeBranchGeometry(members,gen,ref,opts){
 
 function renderForestBranch(branch,model){
  var geo=makeBranchGeometry(branch.members,model.gen,branch.anchor,{cardWidth:150,gap:12,minWidth:360,top:88,rowH:170}),
-     nodes=geo.coords,paths='',labels='',cards='';
- branch.members.forEach(function(child){
-  var destination=nodes[child.id];if(!destination)return;
-  var parents=child.parents.filter(function(id){return nodes[id]}).map(function(id){return nodes[id]});
-  if(!parents.length)return;
-  var cy=destination.y,dx=destination.x+75;
-  var top=Math.max.apply(null,parents.map(function(p){return p.y+105}));
-  var py=top+16,pxs=parents.map(function(p){return p.x+75});
-  if(parents.length>1){
-   pxs.forEach(function(x){paths+='<path d="M'+x+' '+top+' V'+py+'"/>'});
-   paths+='<path d="M'+Math.min.apply(null,pxs)+' '+py+' H'+Math.max.apply(null,pxs)+'"/>';
-  }
-  var center=pxs.reduce(function(a,b){return a+b},0)/pxs.length;
-  paths+='<path d="M'+center+' '+(parents.length>1?py:top)+' C'+center+' '+(py+14)+' '+dx+' '+(cy-23)+' '+dx+' '+cy+'"/>';
- });
+     nodes=geo.coords,parentsView=renderParentCouples(nodes,150,105,'forest'),
+     paths=parentsView.svg,frames=parentsView.frames,labels='',cards='';
  var levels=Object.keys(geo.rows).map(Number).sort(function(a,b){return a-b});
  levels.forEach(function(level){
   var row=geo.rows[level];if(!row.length)return;
@@ -1279,7 +1284,7 @@ function renderForestBranch(branch,model){
    branch.anchor?'<button class="forestDescendant" type="button" data-open="'+esc(branch.anchor.id)+'">↳ Continues to '+esc(branch.anchor.name)+'</button>':'';
  return '<section class="forestTree forest-'+esc(branch.type)+'" data-forest-family="'+esc(branch.type)+'" data-forest-id="'+esc(branch.id)+'" style="width:'+geo.width+'px">'+
    '<div class="forestTreeTop"><div class="forestTreeIcon">'+badge+'</div><div><span>'+source+'</span><h3>'+esc(branch.title)+'</h3><small>Independent ancestral tree · '+branch.members.length+' people</small></div></div>'+
-   '<div class="forestBoard" style="width:'+geo.width+'px;height:'+geo.height+'px"><svg class="forestLines" aria-hidden="true" width="'+geo.width+'" height="'+geo.height+'"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">'+paths+'</g></svg>'+labels+cards+'</div>'+
+   '<div class="forestBoard" style="width:'+geo.width+'px;height:'+geo.height+'px">'+frames+'<svg class="forestLines" aria-hidden="true" width="'+geo.width+'" height="'+geo.height+'"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">'+paths+'</g></svg>'+labels+cards+'</div>'+
    '<div class="forestTreeFooter">'+(anchor||'<span>Tap any person to extend this branch</span>')+'</div></section>';
 }
 function jumpForestBranch(id){
@@ -1612,44 +1617,81 @@ function chartMemberMarkup(p,x,y,zone){
    '<span class="life'+(departed?' departed':'')+'">'+(departed?'🕊 Soul departed':'● Living')+'</span>'+
    '<span class="nodeActions">'+esc(role)+'</span></span></button>';
 }
-function genealogyChartConnectors(layout){
- var coords=layout.coords,svg='',hearts='',labels='',cardW=layout.cardW,cardH=layout.cardH;
- // Parent groups are keyed by their known parents, so siblings share one clean
- // orthogonal bus rather than one line from each parent to each child.
+/* A single parent family junction shared by every recorded sibling.
+   A sole known spouse may be SHOWN as a potential second parent (without
+   altering the child's actual parent records) to keep the chart understandable.
+   Multiple spouses are ambiguous and must never be auto-selected. */
+function visualParentsForChild(child,nodes){
+ var ids=(child.parents||[]).filter(function(id){return !!nodes[id]}).slice(0,2),suggested=false;
+ if(ids.length===1&&(child.parents||[]).length===1){
+  var parent=byId(ids[0]),spouses=parent?(parent.spouses||[]).filter(function(id){return !!byId(id)}):[];
+  if(spouses.length===1&&nodes[spouses[0]]&&
+     nodes[spouses[0]].y===nodes[ids[0]].y&&
+     !isAncestor(child.id,spouses[0])){
+   ids.push(spouses[0]);suggested=true;
+  }
+ }
+ return {ids:ids.sort(),suggested:suggested};
+}
+function groupedParentFamilies(nodes){
  var families={};
  people.forEach(function(child){
-  if(!coords[child.id])return;
-  var parents=child.parents.filter(function(id){return !!coords[id]}).slice(0,2).sort();
-  if(!parents.length)return;
-  var key=parents.join('|');
-  if(!families[key])families[key]={parents:parents,children:[]};
+  if(!nodes[child.id])return;
+  var relation=visualParentsForChild(child,nodes);
+  if(!relation.ids.length)return;
+  var key=relation.ids.join('|');
+  if(!families[key])families[key]={ids:relation.ids,children:[],suggested:false};
   families[key].children.push(child.id);
+  if(relation.suggested)families[key].suggested=true;
  });
- Object.keys(families).forEach(function(key,number){
-  var fam=families[key],parents=fam.parents.map(function(id){return coords[id]}),kids=fam.children.map(function(id){return coords[id]});
-  var minChildY=Math.min.apply(null,kids.map(function(x){return x.y}));
-  var endParentY=Math.max.apply(null,parents.map(function(x){return x.y+cardH}));
-  if(minChildY<=endParentY)return; // never draw a false ancestor line within one generation
-  var parentX=parents.map(function(x){return x.x+cardW/2});
-  var startX=parentX.reduce(function(a,b){return a+b},0)/parentX.length;
-  var topRail=endParentY+15,childRail=Math.min(minChildY-34,topRail+44+number%3*5);
-  if(childRail<topRail)childRail=(topRail+minChildY)/2;
-  var clan=parents.every(function(p){return p.zone==='inlaws'})?'inlaws':'';
-  var pkey=esc(fam.parents.join(','));
+ return Object.keys(families).map(function(key){return families[key]});
+}
+function renderParentCouples(nodes,cardW,cardH,kind){
+ var groups=groupedParentFamilies(nodes),svg='',frames='',isForest=kind==='forest';
+ var linkClass=isForest?'forestParentLink':'geneParentLink';
+ groups.forEach(function(group,i){
+  var parents=group.ids.map(function(id){return nodes[id]}),children=group.children.map(function(id){return nodes[id]});
+  if(!parents.length||!children.length)return;
+  var sourceY=Math.max.apply(null,parents.map(function(n){return n.y+cardH})),
+      childY=Math.min.apply(null,children.map(function(n){return n.y}));
+  if(childY<=sourceY+20)return;
+  var pxs=parents.map(function(n){return n.x+cardW/2}),sum=pxs.reduce(function(a,b){return a+b},0)/pxs.length,
+      joinY=sourceY+18,childrenXs=children.map(function(n){return n.x+cardW/2});
+  var railY=Math.max(joinY+15,Math.min(childY-22,joinY+42+(i%3)*4));
+  var parentLabel=esc(group.ids.join(',')),infer=group.suggested?' suggested':'';
+  var cls=linkClass+infer;
   if(parents.length===2){
-   parentX.forEach(function(x){svg+='<path class="geneParentLink '+clan+'" data-parents="'+pkey+'" d="M'+x+' '+endParentY+' V'+topRail+'"/>'});
-   svg+='<path class="geneParentLink '+clan+'" data-parents="'+pkey+'" d="M'+Math.min.apply(null,parentX)+' '+topRail+' H'+Math.max.apply(null,parentX)+'"/>';
+   pxs.forEach(function(x){
+    svg+='<path class="'+cls+' parentLeg" data-parents="'+parentLabel+'" d="M'+x+' '+sourceY+' V'+joinY+'"/>';
+   });
+   svg+='<path class="'+cls+' parentBridge" data-parents="'+parentLabel+'" d="M'+Math.min.apply(null,pxs)+' '+joinY+' H'+Math.max.apply(null,pxs)+'"/>';
+   svg+='<circle class="'+(isForest?'forestJunction':'geneJunction')+infer+'" data-family-junction="'+parentLabel+'" cx="'+sum+'" cy="'+joinY+'" r="5"/>';
+   var left=Math.min.apply(null,parents.map(function(n){return n.x})),
+       right=Math.max.apply(null,parents.map(function(n){return n.x+cardW}));
+   if(right-left<=cardW*2+72){
+    var title=group.suggested?'Check co-parent':'Parents';
+    frames+='<div class="'+(isForest?'forestCoupleUnit':'geneCoupleUnit')+(group.suggested?' potential':'')+
+      '" data-parent-couple="'+parentLabel+'" style="left:'+(left-7)+'px;top:'+(Math.min.apply(null,parents.map(function(n){return n.y}))-9)+
+      'px;width:'+(right-left+14)+'px;height:'+(cardH+19)+'px"><span>'+title+'</span></div>';
+   }
   }else{
-   svg+='<path class="geneParentLink '+clan+'" data-parents="'+pkey+'" d="M'+startX+' '+endParentY+' V'+topRail+'"/>';
+   svg+='<path class="'+cls+' parentLeg" data-parents="'+parentLabel+'" d="M'+sum+' '+sourceY+' V'+joinY+'"/>';
   }
-  svg+='<path class="geneParentLink '+clan+'" data-parents="'+pkey+'" d="M'+startX+' '+topRail+' V'+childRail+'"/>';
-  var childrenXs=kids.map(function(x){return x.x+cardW/2});
-  svg+='<path class="geneParentLink '+clan+'" data-parents="'+pkey+'" d="M'+Math.min(startX,...childrenXs)+' '+childRail+' H'+Math.max(startX,...childrenXs)+'"/>';
-  kids.forEach(function(k){
-   var x=k.x+cardW/2;
-   svg+='<path class="geneParentLink geneChildDrop '+clan+'" data-child="'+esc(k.p.id)+'" d="M'+x+' '+childRail+' V'+k.y+'"/>';
+  svg+='<path class="'+cls+' familyStem" data-parents="'+parentLabel+'" d="M'+sum+' '+joinY+' V'+railY+'"/>';
+  svg+='<path class="'+cls+' siblingBus" data-parents="'+parentLabel+'" d="M'+Math.min(sum,...childrenXs)+' '+railY+' H'+Math.max(sum,...childrenXs)+'"/>';
+  children.forEach(function(node){
+   var x=node.x+cardW/2;
+   svg+='<path class="'+cls+' '+(isForest?'forestChildDrop':'geneChildDrop')+'" data-child="'+esc(node.p.id)+'" data-parents="'+parentLabel+
+     '" d="M'+x+' '+railY+' V'+node.y+'"/>';
   });
  });
+ return {svg:svg,frames:frames,groups:groups};
+}
+
+function genealogyChartConnectors(layout){
+ var coords=layout.coords,cardW=layout.cardW,cardH=layout.cardH,
+     families=renderParentCouples(coords,cardW,cardH,'chart'),
+     svg=families.svg,frames=families.frames,hearts='',labels='';
  // Marriage links join only actual partners. They do not merge the two ancestral families.
  var marriageSeen=new Set();
  people.forEach(function(p){
@@ -1672,7 +1714,7 @@ function genealogyChartConnectors(layout){
   var x1=me.x+cardW/2,x2=other.x+cardW/2,y=me.y-18;
   svg+='<path class="geneSiblingLink" d="M'+x1+' '+me.y+' V'+y+' H'+x2+' V'+other.y+'"/>';
  });
- return {svg:svg,hearts:hearts,labels:labels};
+ return {svg:svg,hearts:hearts,labels:labels,frames:frames};
 }
 function renderRelationshipChart(path){
  var world=$('treeWorld'),len=path.length,coords={},svg='',cards='',width=Math.max(480,len*225+55),height=360;
@@ -1730,7 +1772,7 @@ function renderTree(){
  var chartUnlinked=chartChoice&&chartChoice.branch&&chartChoice.branch.type==='unlinked'?
   '<div class="chartUnlinkedGuide"><strong>Connection needed</strong><span>These people have no known path to your family. Tap a card, then choose Connect to family.</span></div>':'';
  world.style.width=worldW+'px';world.style.height=worldH+'px';
- world.innerHTML=background+guides+'<div class="chartCanvasHeader"><span class="dot"></span> '+(chartUnlinked?'UNLINKED RECORDS · CONNECTION REQUIRED':'FAMILY GENERATIONS · '+layout.zones.length+' ACTIVE BRANCH')+'</div>'+chartUnlinked+svg+labels+lines.hearts+cards;
+ world.innerHTML=background+guides+'<div class="chartCanvasHeader"><span class="dot"></span> '+(chartUnlinked?'UNLINKED RECORDS · CONNECTION REQUIRED':'FAMILY GENERATIONS · '+layout.zones.length+' ACTIVE BRANCH')+'</div>'+chartUnlinked+lines.frames+svg+labels+lines.hearts+cards;
  lastLayout={width:worldW,height:worldH};updatePanSize();updateSelectedChip();updateRelationshipBanner();renderOverview();applyTreeMode();
  document.querySelectorAll('#chartScopeBar [data-chart-scope]').forEach(function(button){
   var active=button.dataset.chartScope===chartScope;
